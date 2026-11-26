@@ -5,8 +5,13 @@
 //
 // 设计约束：
 // - 零依赖（仅 Node 内置模块），Windows / macOS / Linux 均可运行
-// - 默认使用临时 DSH_HOME（mkdtemp），绝不写用户真实 ~/.dsh；--home 仅用于
-//   发布 runtime 前对真实 profile 的检查，指向的目录不会被删除
+// - 不带 --home 时使用临时 DSH_HOME（mkdtemp），绝不写用户真实 ~/.dsh。但默认
+//   profile（dsh-app）只存在于已物化的 home 里——桌面壳创建它，内核没有它的内置
+//   模板——所以「不带 --home + 套件 profile」会在解包前直接拒绝，而不是等一会儿再
+//   甩出 `profile "dsh-app" does not exist`；临时 home 只用来对内核自带模板的
+//   profile（如 --profile web）做裸内核干跑
+// - --home 指向含 profiles/ 的 DSH_HOME（发布 runtime 前对真实 profile 的检查），
+//   指向的目录不会被删除
 // - Windows 下内核会留下子进程（插件 worker），收尾必须 taskkill /T /F 整树杀
 // - 就绪 / 良性 / 失败信号规则集中在 SCAN_RULES 一个数组里，便于维护
 //
@@ -15,8 +20,9 @@
 //       [--home <目录>] [--timeout <秒>] [--port <端口>]
 //   --kernel  已解内核目录（含 app/node_modules/.../lib/bin.js），或 runtime
 //             tgz（自动解到临时目录，收尾删除）
-//   --home    指定 DSH_HOME；缺省用临时目录。指向真实 profile 时会加载真实
-//             插件配置，仅建议在发布前检查时使用
+//   --home    指定 DSH_HOME（其中须有 profiles/<profile>/package.json）；缺省用临时
+//             目录，此时只能跑内核自带模板的 profile。指向真实 profile 时会加载
+//             真实插件配置，仅建议在发布前检查时使用
 //   --timeout 等待就绪信号的超时秒数，默认 20
 //   --port    web 监听端口，默认 30000-45000 随机
 // 退出码：0 通过（就绪且无失败信号）；1 失败；2 参数错误
@@ -35,6 +41,13 @@ const READY_PATTERN = /dsh web: http:\/\/127\.0\.0\.1:/
 const READY_GRACE_MS = 2000
 // 报告里附带的启动输出尾部行数
 const TAIL_LINES = 15
+// 本检查默认的 profile，也是套件自己的 profile（src/shared/constants.ts
+// SUITE_PROFILE）。它由桌面壳在真实 DSH_HOME 下物化，内核没有它的内置模板——
+// 一个刚建出来的临时 home 里必然没有它。
+const SUITE_PROFILE = 'dsh-app'
+// 内核拒绝一个「目录不存在、也没有内置模板」的 profile 时打印的文案
+// （dsh-app-boot `loadProfile`）。
+const MISSING_PROFILE = /profile "([^"]+)" does not exist/u
 
 // kind: ready=就绪信号 / benign=已知良性（豁免） / fail=失败信号
 // 判定顺序即数组顺序：先就绪、再良性、最后失败信号；新增豁免或信号只改这里。
@@ -58,7 +71,7 @@ function parseArgs(argv) {
     port: 30000 + Math.floor(Math.random() * 15001),
     // 默认就是套件自己的 profile（src/shared/constants.ts SUITE_PROFILE）。
     // 迁移之前的外壳跑在 web 上，用那种 home 复检时传 --profile web。
-    profile: 'dsh-app',
+    profile: SUITE_PROFILE,
   }
   for (let i = 0; i < argv.length; i++) {
     const eq = argv[i].indexOf('=')
@@ -238,6 +251,14 @@ function outcomeSummary(result, timeoutSec) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2))
+  // 套件 profile 只存在于已物化的 home 里，而临时 DSH_HOME 是刚建出来的空目录：
+  // 在那里启动它只有一种结局——解包、等待，然后 `profile "dsh-app" does not
+  // exist` 外加一段读起来像内核或插件坏了的堆栈。所以在解包任何东西之前就拒绝，
+  // 并把出路写明。带 --home 时不在这里猜：那个目录里有没有，交给内核自己回答，
+  // 结论段会把它的原话点出来。
+  if (args.home === undefined && args.profile === SUITE_PROFILE) {
+    failUsage(`临时 DSH_HOME 里没有 profile "${SUITE_PROFILE}"（它由桌面壳在真实 home 下物化）——请传 --home <含 profiles/ 的 DSH_HOME>（通常是真实 ~/.dsh 或它的副本），或用 --profile <内核自带模板的 profile> 做裸内核干跑`)
+  }
   const tempDirs = []
   const flushers = []
   const lines = []
@@ -281,7 +302,13 @@ async function main() {
       console.log('结果: 通过 — 内核就绪，未命中失败信号')
     } else {
       console.log('结果: 失败')
-      if (!readySeen) console.log('原因: 就绪信号未出现（内核未能在超时前提供 web 服务）')
+      // 内核自己点名的缺失 profile 要原样说清：否则同一个结局会被归因成「超时」
+      // 加七行堆栈，读起来像内核或插件坏了，而它只是这份 home 里没有这个 profile。
+      const missingProfile = lines.map((line) => MISSING_PROFILE.exec(line)).find(Boolean)
+      if (missingProfile !== undefined) {
+        console.log(`原因: DSH_HOME 下没有 profile "${missingProfile[1]}"（${homeDir}）——套件 profile 由桌面壳物化，请用 --home 指向含 profiles/ 的真实 DSH_HOME`)
+      }
+      if (!readySeen && missingProfile === undefined) console.log('原因: 就绪信号未出现（内核未能在超时前提供 web 服务）')
       if (!exitOk) console.log(`原因: 就绪后进程异常退出 (code=${result.code})`)
       console.log(`失败信号命中 ${hits.length} 行:`)
       for (const line of hits.slice(0, 20)) console.log(`  ✗ ${redactToken(line).slice(0, 300)}`)

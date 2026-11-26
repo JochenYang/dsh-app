@@ -255,7 +255,7 @@ npm run check:plugins -- --kernel <新 runtime.tgz> --home <真实 DSH_HOME>
 | `npm test` | 根套件与 `plugin-kernel-imports` 等静态断言 | 真实内核组合、渲染期 |
 | `check:graph` | 五处套件名单一致、core 包是 peer 不是 dependency、peer 范围没漂 | 运行期行为 |
 | `verify --tgz` | 真内核起得来；每个插件的设置路由 200；客户端 bundle 非空；MCP 挂载链路通 | **不驱动浏览器**：`slot entry crashed` 恰恰在路由 200 且 bundle 非空时发生 |
-| `check:plugins` | 用给定内核以临时 `DSH_HOME` 短启动，扫启动输出的失败信号 | 它的失败规则收窄为 `ERR_*` / `Cannot find module` / `duplicate …` / `failed to load\|start` / 缩进堆栈行——**不含** `patch: entry … not found` 这类文案，所以它"通过"不能替代对启动日志的显式检索 |
+| `check:plugins` | 用给定内核对 `--home` 指定的 `DSH_HOME`（真实 profile）短启动，扫启动输出的失败信号。不带 `--home` 时套件 profile 起不来，脚本在解包前直接拒绝 | 它的失败规则收窄为 `ERR_*` / `Cannot find module` / `duplicate …` / `failed to load\|start` / 缩进堆栈行——**不含** `patch: entry … not found` 这类文案，所以它"通过"不能替代对启动日志的显式检索 |
 | `check:slots` | 客户端半注册的每个座位在跟随线上仍然存在（**已在 CI 里**，见 §2.2.2） | 组件真的渲染了吗；注册方插件未安装时该注册进 `unjudged` 而不是判定 |
 | `check:preflight` | 跟随线上的十二项（§1.0）：混线、包还在不在发布、我们 import 的具名导出、声明形状、slot 与服务 id、overlay 行、技能名单、传递依赖、peer、发布版的载荷差异。**已在 CI 里**（`gate` job，排在逐插件安装之后；默认 `floor` 策略，低于跟随线的拷贝才拦） | 架构位移（某个包新增职责）；渲染与运行期；`--npm` 才有声明级 diff 与载荷差异；`overlay`/`skill-office` 在只有 `node_modules` 的树里直接 skip |
 

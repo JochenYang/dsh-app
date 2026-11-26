@@ -98,7 +98,6 @@ npm run check:suites          # the five roster copies agree (--check form: chec
 npm run check:slots           # every ctx.slots id a client half names still exists in the line
 npm run check:surface         # kernel-surface report
 npm run check:touchpoints     # the seven pre-flight contact-surface scans (--check form gates)
-npm run check:plugins -- --kernel <runtime.tgz> --home <the dir holding profiles/>
 ```
 
 ## Real-kernel verification
@@ -106,6 +105,8 @@ npm run check:plugins -- --kernel <runtime.tgz> --home <the dir holding profiles
 ```sh
 npm run verify                                        # smoke-suite.mjs against a dev checkout
 npm run verify -- --tgz runtime-dist/dsh-runtime-linux-x64-*.tgz
+npm run verify -- --runtime <extracted runtime dir>   # a published runtime, the suite from inside the tarball
+npm run check:plugins -- --kernel <runtime.tgz> --home <the dir holding profiles/>   # boots the REAL profile; without --home the suite profile is refused
 ```
 
 ## Hand-run probes

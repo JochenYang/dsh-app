@@ -220,7 +220,7 @@ single-digit rule forbids, and a version nobody ever received.
 Upstream API drift is the standing risk: slices and `as unknown as` casts bypass
 the type gate, so a kernel-deleted API leaves tests green while the runtime
 throws. After every kernel-line bump, verify each plugin end to end —
-`npm run verify` and `npm run check:plugins -- --kernel <runtime.tgz>` — rather
+`npm run verify`, and `npm run check:plugins -- --kernel <runtime.tgz> --home <the DSH_HOME, the directory holding profiles/>` (the suite profile exists only in a home the shell materialized, so the check refuses to boot it in a temp one) — rather
 than trusting a green compile. Detail:
 `docs/agents/kernel-line-regression.md` for the procedure,
 `docs/agents/process-rules.md` for the standing risk and its other shapes, and
