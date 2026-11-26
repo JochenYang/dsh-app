@@ -182,6 +182,34 @@ test('a difference inside the cap keeps the file beginning', () => {
   assert.equal(row.next?.[0], 'Z')
 })
 
+test('a pure append shows the side that fits whole and cuts only the appended one', () => {
+  // The append point is the END of the shorter side, and that side fits: the
+  // difference is visible without moving the window, so nothing moves. Moving
+  // anyway cut the side that fit down to its last few kilobytes and labelled it
+  // truncated.
+  const current = body(60_000, 'c')
+  const next = `${current}${body(160_000, 'n')}`
+  const row = previewPayload([{ path: '/w/append.md', action: 'restore', current, next }]).restore[0]
+  assert.equal(row.current, current, 'the side that fits is shown whole')
+  assert.equal(row.currentTruncated, undefined)
+  assert.equal(row.nextTruncated, true)
+  assert.equal((row.next?.length ?? 0) <= MAX_PREVIEW_SIDE_CHARS, true)
+  assert.equal(row.next?.startsWith(current.slice(0, 1_000)), true, 'both sides start at offset 0, so the diff stays aligned')
+  // The appended text is INSIDE the window, or the row would read as "no change".
+  assert.equal(row.next?.slice(current.length).startsWith('n'), true)
+})
+
+test('a pure deletion shows the side that fits whole the same way', () => {
+  const current = body(220_000, 'c')
+  const next = current.slice(0, 60_000)
+  const row = previewPayload([{ path: '/w/truncate.md', action: 'restore', current, next }]).restore[0]
+  assert.equal(row.next, next, 'the side that fits is shown whole')
+  assert.equal(row.nextTruncated, undefined)
+  assert.equal(row.currentTruncated, true)
+  assert.equal(row.current?.startsWith(next.slice(0, 1_000)), true, 'both sides start at offset 0')
+  assert.notEqual(row.current, row.next, 'the removed tail is visible in the window')
+})
+
 test('a row with one empty side keeps the beginning of the other', () => {
   // This is the deleted-file shape after the host resolves "gone" to `''`: there
   // is no difference to move towards, and the present side starts at the top.

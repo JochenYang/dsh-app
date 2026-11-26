@@ -606,15 +606,16 @@ export function apply(ctx: Context, config: Config): void {
         // net, and a missing net must not stop the work.
         log.warn(`rewind: workspace snapshot failed: ${messageOf(error)}`)
       }
+      // Marked BEFORE this tool runs, not after it settles: under a parallel
+      // dispatch a second gate can arrive once this turn's walk has released its
+      // claim and before this tool settles, and marking late let it start a walk
+      // that reads this tool's half-written output. A tool that then fails is
+      // still a tool that ran — it can have written before it failed — so the
+      // turn's starting state is gone either way and no later gate may
+      // re-capture.
+      ranIn.set(watched.id, watched.turn)
     }
-    try {
-      return await next()
-    } finally {
-      // Marked after the tool RAN, whatever it answered: a tool that failed can
-      // have written before it failed, so the turn's starting state is gone
-      // either way and no later gate may re-capture.
-      if (watched !== undefined) ranIn.set(watched.id, watched.turn)
-    }
+    return next()
   }, { prepend: true }), 'plugin-rewind: workspace snapshot gate')
 
   /**
@@ -1384,13 +1385,25 @@ function capRestoreSides(
   if (identical) {
     return { current: sliceWindow(current, 0, limit), next: sliceWindow(next, 0, limit) }
   }
-  // The prefix window's REAL end, after its line-boundary back-off, on both
-  // sides. Comparing `diffAt` with `limit` alone missed the case that matters:
-  // the back-off can land before the difference (a short-line region followed by
-  // one long line), leaving two identical prefixes beside a "truncated" label.
-  const prefixEnd = Math.min(windowEnd(current, 0, limit), windowEnd(next, 0, limit))
-  if (diffAt < prefixEnd) {
-    return { current: sliceWindow(current, 0, limit), next: sliceWindow(next, 0, limit) }
+  // The prefix window's REAL end on both sides, each computed so the window
+  // keeps the difference when it can. Comparing `diffAt` with `limit` alone
+  // missed the case that matters: the back-off can land before the difference (a
+  // short-line region followed by one long line), leaving two identical prefixes
+  // beside a "truncated" label.
+  const currentEnd = windowEnd(current, 0, limit, diffAt)
+  const nextEnd = windowEnd(next, 0, limit, diffAt)
+  // The difference is INSIDE a side's prefix window — or at the very end of a
+  // side that is shown whole, which is where a pure append or a pure deletion
+  // puts it: the shorter side ends exactly where the longer one starts to
+  // differ, so when that side fits there is nothing to move towards for it.
+  // Moving anyway cut a side that fit down to its last few kilobytes and
+  // labelled it truncated.
+  const currentShows = diffAt < currentEnd || (diffAt === current.length && currentEnd === current.length)
+  const nextShows = diffAt < nextEnd || (diffAt === next.length && nextEnd === next.length)
+  if (currentShows && nextShows) {
+    // `diffAt` is passed as the position both windows must keep, so the
+    // back-off cannot end a side just before the difference.
+    return { current: sliceWindow(current, 0, limit, diffAt), next: sliceWindow(next, 0, limit, diffAt) }
   }
   // A little leading context, then the nearest line start no further back than
   // that context. Both sides are identical before `diffAt`, so either one gives

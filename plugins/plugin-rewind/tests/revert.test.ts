@@ -971,6 +971,42 @@ test('a tool gate joins a capture already claimed instead of starting another', 
   await rm(outside, { recursive: true, force: true })
 })
 
+test('a second tool gated while the first is still running never starts a walk', async () => {
+  // The mark is taken BEFORE the tool runs. Taken after the tool settled, a
+  // parallel dispatch could put a second gate between the first walk releasing
+  // its claim (this fixture's capture is partial, so it releases) and the first
+  // tool settling — and that gate then walked a tree the first tool was writing,
+  // which is the mid-turn re-walk the turn rule exists to forbid.
+  const { work, home } = partialWork()
+  process.env.DSH_HOME = home
+  const { host } = mount(config({ maxSnapshotFiles: 1 }))
+  const target = session('probe-gate-parallel', work)
+  openTurn(target, 1, 'first')
+  let releaseTool!: () => void
+  let toolStarted = false
+  const toolRunning = new Promise<void>((resolve) => { releaseTool = resolve })
+  const first = host.waterfall('tools/pre-execute', { name: 'pwsh', agent: { session: target } }, () => {
+    toolStarted = true
+    return toolRunning
+  }) as Promise<unknown>
+  const deadline = Date.now() + 10_000
+  while (!toolStarted && Date.now() < deadline) await settle(5)
+  assert.equal(toolStarted, true, 'the first gate reached its tool')
+  const settled = await readSnapshot(home, 'probe-gate-parallel', 1)
+  assert.ok(settled !== undefined)
+  assert.equal(settled.complete, false, 'the fixture must stay partial, so the claim is released')
+
+  // The first tool is RUNNING now. A second gate must not walk the tree.
+  const second = toolGate(host, target, 'pwsh')
+  releaseTool()
+  await Promise.all([first, second])
+  const after = await readSnapshot(home, 'probe-gate-parallel', 1)
+  assert.ok(after !== undefined)
+  assert.equal(after.at, settled.at, 'the second gate re-walked while the first tool was still running')
+  await rm(work, { recursive: true, force: true })
+  await rm(home, { recursive: true, force: true })
+})
+
 test('a new turn is captured again', async () => {
   const { work, home } = scratch()
   writeFileSync(join(work, 'a.ts'), 'v0')
