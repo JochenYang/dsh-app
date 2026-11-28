@@ -1,9 +1,10 @@
 # 内核线 0.2.3-alpha.1：预适配结论
 
 - Status: planned
-- Plan date: 2026-11-22（alpha.2 增量 2026-11-23，见 §0.3）
+- Plan date: 2026-11-22（alpha.2 增量 2026-11-23，见 §0.3；alpha.3 增量 2026-11-28，见 §0.4）
 - Note: 结论是 2026-11-22 对 `0.2.3-alpha.1` 的实测与静态快照，**本轮不升线**（理由见 §0.2）。
-  换线日按 §8 执行；若届时目标已是 `0.2.3-rc.N`，先对它重跑预检——本文的载荷与声明结论只对 alpha.1/alpha.2 负责。
+  换线日按 §8 执行；若届时目标已是 `0.2.3-rc.N`，先对它重跑预检——本文的载荷与声明结论只对
+  alpha.1/alpha.2/alpha.3 负责。
 
 > 执行 2026-11-22。**这不是一次升线**：上游把 `0.2.3-alpha.1` 发在 `alpha` 通道，`next` 与 `latest` 仍是
 > 本仓跟随的 `0.2.2-rc.5`。本文记录「换到 0.2.3 线需要做什么」，供那一轮直接照此执行——与
@@ -17,7 +18,8 @@
 > `pkg-names-*.txt`（包名差集）、`upstream-primary-runtime-lock-*.json`、`yaml-check.mjs`（按 alpha.1 的
 > YAML 口径解析本仓 17 个组合文件）、`undefined-tokens.mjs`（扫描无 fallback 的未定义主题令牌）。
 > 已发布的 alpha.1 包解包在 `scratch/kernel-preflight/0.2.3-alpha.1/`；上游检出 `D:\codes\deepseek-harness`
-> 停在 `dsh-v0.2.3-alpha.1`。
+> 停在 `dsh-v0.2.3-alpha.1`。增量材料：`scratch/kernel-0.2.3-alpha.2/preflight-*.log`、
+> `scratch/kernel-0.2.3-alpha.3/{preflight.log,guides/}`（alpha.3 的 30 篇指南全文）。
 >
 > **调查方式**：预检 + 七类触点扫描 + 五路只读调查（组合树与私有宿主、host 侧 API、client 侧锚点、升级指南、
 > runtime 构建与载荷），结论逐条回到源码复核；未采纳的调查结论见 §10。
@@ -70,6 +72,32 @@ alpha.2 是一次「只抬 Node 下限」的发版：上游指南原话——「
 Node.js 24.22.3 运行时」，理由是内置 undici 的 2026-11 安全修复。对本仓多出两条必改项：**C9**（§2.9，CI 与
 发版 workflow 打进运行时的 Node）与 **C7 的补充**（§2.7，cordis 一家的 spec 这次要动——alpha.1 时「不动」的
 结论被 alpha.2 推翻）。其余结论（C1–C6、§3、§4、§5）建立在 alpha.1 上，alpha.2 没有触碰它们依赖的任何文件。
+
+### 0.4 alpha.3 增量（2026-11-28）`[实测]`
+
+```
+npm dist-tags @deepseek-ai/dsh → { alpha: 0.2.3-alpha.3, latest: 0.2.2-rc.5, next: 0.2.2-rc.5 }
+α2..α3：6033 文件，+249458 / −32204；engines 不变（^24.22.3 || >=26.13.1）
+vendor 家族再动一档：@deepseek-ai/cordis ~4.2.0-alpha.2、schemastery ~3.20.0-alpha.2
+  （cosmokit 1.10.0-alpha.2、cordis-plugin-loader/include/hmr 1.2.0-alpha.2、timer 1.3.0-alpha.2、
+  codemode/im/http/fetch-file/element 各一档）
+升级指南：新增 30 篇（全部回填在 v0.2.3-alpha.2/ 下）、修改 3 篇（office 与 workspace 边界两篇）
+包：新增 29 个目录（experimental/environment*、im*、read-aloud*、text-to-speech*、frame-forwarding*、
+  client-ui-sidechat、client-ui-office-frame-forwarding、client-ui-read-aloud、client-ui-connectors、
+  shared-texture、client/ui-responsive、llm-mock 等），删除 0 个
+组合：web-app 增 shared-texture / script-realm / script-realm-iframe / ui-responsive / ui-slots /
+  ui-primitives / ui-dockkit 七行；`cordis-inspect-providers`（dsh-tool-cordis/host）行删除，改由 host
+  runner 注册；base 增 agent-preset-registry（disabled）；tool-executor-native/-ptc 更名
+  tool-registry-native/-ptc；tool-fs 的 applyPatch: false 删除（默认跟随 edit → apply_patch 默认出现）；
+  base 新增 agent-preset-registry 与循环检测配置（exclude / restartCountAfter）
+预检：**4 blocker / 17 note**（blocker 与 alpha.2 同四项，cordis 范围变为 ~4.2.0-alpha.2；新增 note：
+  ToolDefinition.guidance 可选成员、slots 声明 89 个、组合 217 行、30 个包 / 1272 个文件载荷有变；
+  client-ui-primitives 包内文件 −313 +355——包被重组为动态包）
+```
+
+alpha.3 是 0.2.3 线上**第一份真正的功能版**：不是 alpha.2 那种只抬下限的发版。对本仓新增三条必改项
+（C10–C12），并把 C3、C7 各改一处。逐篇判读的 30 篇指南见 `scratch/kernel-0.2.3-alpha.3/guides/`；
+「已判读、不涉及本仓」的清单在 §4.5。
 
 ## 1 上游这一线动了什么
 
@@ -209,7 +237,8 @@ base 仍挂 `session-persistence-jsonl`）。这些没有符号消失，只能�
      `@deepseek-ai/dsh-skill-office` 包里的 `SKILL_NAMES`——那才是「内核实际装了什么」的权威，比读自己的脚本强。
   - 两份技能正文改指 `office`；探针夹具同步。
 - **验证方式**：`npm run runtime:build`；`npm test`；`node scripts/probe-office-menu.cjs`；真机 `/office` 一次，
-  下一步声明 `office_render` / `office_convert` / `office_recalculate`（指南的验收句）。
+  下一步声明 `document_render` / `document_convert` / `document_recalculate`（alpha.3 起上面这一步的工具改名为
+  `document_*`、包改为 `dsh-tool-document`；本仓自己的 `office_to_pdf` / `ppt_*` / `pdf_*` 不受影响，见 §0.4）。
 
 ### 2.4 C4 Python 集缺 `pypdf`
 
@@ -249,9 +278,10 @@ base 仍挂 `session-persistence-jsonl`）。这些没有符号消失，只能�
 20 个 manifest 的 `^0.2.2-rc.5` → 目标线（422 处）。清根与全部插件的 `node_modules` 与 lockfile，按根 → 插件
 顺序重装；两处版本解析都落到新线。
 
-**cordis 一家这次要动**（alpha.2 推翻了 alpha.1 的「不动」结论，§0.3）：alpha.2 的 dsh 钉
-`@deepseek-ai/cordis ~4.2.0-alpha.1`、`@deepseek-ai/schemastery ~3.20.0-alpha.1`，我们消费的 34 个包的
-peer 也随之写成 `~4.2.0-alpha.1`。本仓 `@deepseek-ai/cordis` 的 spec 是 `^4.1.0`（peer，×20）与 `4.1.0`
+**cordis 一家这次要动**（alpha.2 推翻了 alpha.1 的「不动」结论，§0.3；alpha.3 已到 `-alpha.2` 档）：alpha.3
+的 dsh 钉 `@deepseek-ai/cordis ~4.2.0-alpha.2`、`@deepseek-ai/schemastery ~3.20.0-alpha.2`，我们消费的包的
+peer 随之写成 `~4.2.0-alpha.2`（目标线以换线日实际钉的档为准——预检的 `peers` 一项会报出确切范围）。本仓
+`@deepseek-ai/cordis` 的 spec 是 `^4.1.0`（peer，×20）与 `4.1.0`
 （devDependencies 精确钉，×19）；semver 只让预发布版本满足「同三元组上带预发布」的 spec，所以 `^4.1.0` 既够不到
 4.2.0-alpha.1 的安装（pnpm 的 peer 检查会报不匹配），`4.1.0` 更让类型门禁按 4.1.0 查插件而内核跑 4.2.0。
 换线日两处都改为目标线的写法（`~4.2.0-alpha.1`，RC 线若钉稳定版则随之）；`@deepseek-ai/schemastery` 本仓不直接
@@ -284,7 +314,65 @@ peer 也随之写成 `~4.2.0-alpha.1`。本仓 `@deepseek-ai/cordis` 的 spec �
 - **验证方式**：`node scripts/build-runtime.mjs <平台> <架构>` 后在产物目录跑 `node/node.exe --version`；
   `npm run check:preflight -- --npm <目标>` 的 `engines` 一项为 note；`npm run verify -- --tgz`。
 
-## 3 值得移植（不修不影响运行）
+### 2.10 C10 React 19（alpha.3 新增，必须）
+
+- **类型**：破坏（类型 + 运行期）。**接触面**：5（客户端注册面）、3（插件 manifest）。**来源**：指南
+  `v0.2.3-alpha.2/react-19-client-runtime`；`α3:packages/client/web/README.zh.md`（共享模块表）。
+- **症状**：Web 与 Desktop 外壳向浏览器模块表提供 **React 19.3**（原 18.3），DSH 各包按 `@types/react` 19.3
+  编译，且**不再支持 React 18**。插件从共享模块表拿 React 19；插件自带的 React 18 副本创建的元素在 React 19 下
+  无法渲染。TypeScript 侧：全局 `JSX` 命名空间移除、`useRef` 必须传参、回调 ref 只能返回清理函数、`FC` 返回
+  `ReactNode | Promise<ReactNode>`。本仓 19 个 manifest 一律 `"react"/"react-dom": "^18.2.0"`、
+  `"@types/react": "18.3.1"`（×17）、`"@types/react-dom": "18.3.1" | "^18.3.1"`。运行期上，我们的客户端半边全部经
+  模块表拿 React（`plugins/*/build.mjs` 把 `@deepseek-ai/*` 与 react 设为 external），所以运行时拿到的是 19——
+  代码中任何 React-18-only 的用法会在真机白屏。
+- **修法**：19 个 manifest 的 `react`/`react-dom`（peer 与 dev）与两个 `@types/*` 抬到 19.3 线；`tsc` 门禁会
+  把类型层面全部暴露；代码侧按指南列出的名单扫一遍——`ReactDOM.render`、`findDOMNode`、
+  `unmountComponentAtNode`、`react-dom/test-utils`、字符串 ref、旧 context、函数组件上的 `defaultProps`
+  /`propTypes`、无参 `useRef()`。`@deepseek-ai/dsh-client-test-runtime` 的 peer 变为 `react`/`react-dom`
+  `^19.3.1`（本仓未依赖它，不需动）。
+- **验证方式**：19 个插件 `typecheck` + `build` + `test`；`npm run dev` 起主界面；逐个注入面真机看一眼
+  （工作台、待办、市场、记忆、代码图谱 tab、effort 轨道、PPT/PDF 胶囊）；`probe-*.cjs` 系列。
+
+### 2.11 C11 三个 Client 包改为 `immediately` 动态包，推荐 `/client`（alpha.3 新增，必须）
+
+- **类型**：行为（加载模型 + 类型解析）。**接触面**：5、6（CSS 注入次序与选择器）。**来源**：指南
+  `v0.2.3-alpha.2/client-packages-dynamic-plugins`、`hoc-slot-children-outlet`、`list-item-roots`、
+  `factory-content-roots`；`α3:packages/bundle/web-app/cordis.patch.yml`。
+- **症状**：`dsh-client-ui-slots` / `-ui-primitives` / `-ui-dockkit` 从「静态链接的浏览器 ESM」变为
+  `immediately: true` 的动态插件包；包根在 Node 中是只导出空 `apply` 的 Host 入口，
+  `__$dsh_client_module_manifest` 导出消失（**本仓 0 处使用**），Web 组合必须列出三行（web-app bundle 已列）。
+  上游保留了两条有测试的兼容承诺：包根 `require` 与 `/client` 返回同一组导出；包根 `types` 与 `./client`
+  types 是同一份声明文件。所以现在的根 import 仍能编译、仍能加载——但推荐写法已是 `<包名>/client`，且根导出
+  会逐步缩减。另外三个 DOM 结构变化会打在**注入式 CSS 的结构选择器**上：hoc 层转发的 children 多了一层
+  DOM 元素、list slot 的输出落在行根内、Component Factory 用 DOM 元素包裹自身输出——直接子元素、兄弟与
+  `:empty` 选择器的匹配结果随之改变。
+- **修法**：把对三个包的值/类型引用改为 `<包名>/client`。本仓的引用面 `[实测：grep]`：18 个插件的 81 个客户端
+  文件里 **98 处根 import**（`dsh-client-ui-slots` 53、`-primitives` 45、`-dockkit` 0）与 **19 个文件的
+  22 条 `declare module '@deepseek-ai/dsh-client-ui-slots'`** 合并——两条兼容承诺让它们在 alpha.3 上仍编译、
+  仍能加载，迁移是机械改名，但根导出会逐步缩减，越早改越省事。再逐个插件检查注入样式里的结构选择器
+  （本仓命中：workbench 宫格的 `.dshWorkbench-grid > [data-slot] > *`、todo 的 `+` 兄弟与 `> *` 规则——前者的
+  `[data-slot]` 是我们自己的锚点，后者在自有 DOM 内），真机逐个面板看一遍。
+- **验证方式**：插件 typecheck/build/test；`npm run dev` 后 `window.__DSH_BOOT__.entries` 列出三个包名且
+  `immediately: true`；`probe-workbench.cjs`、`probe-whale.mjs`、`probe-settings-nav.cjs`、`probe-drag.cjs`。
+
+### 2.12 C12 bundle 行按包名加载 bundle 自己的副本（alpha.3 新增，必须核对）
+
+- **类型**：行为（包的解析顺序）。**接触面**：7（构建与 profile 供应链）。**来源**：指南
+  `v0.2.3-alpha.2/bundle-row-package-selection`。
+- **症状**：bundle 插入的行（含它插入的 preset 行），当 bundle 的 `package.json` 在 `dependencies` 或
+  `optionalDependencies` 下声明了该包时，加载的是**该 bundle 自己加载的那份**；profile 里安装的第二份副本
+  不再替换它。要替换必须「禁用该行 + 插入一条以**路径**命名的行」——包名始终选中 bundle 的包。
+- **对本仓**：套件行由 `@dsh-app/suite-layer`（bundle，`file:` 依赖声明 19 个插件）插入 → 加载的就是运行时
+  里那份，符合预期。风险在**profile 镜像**（`docs/agents/profile-supply-chain.md` 的「镜像拥有 PACKAGES」）：
+  若镜像以包名写行、靠 `<profile>/node_modules` 里的副本覆盖，alpha.3 之后不再生效；镜像要改成路径行，或
+  确认真实 profile 的镜像行本来就是为「内核自带行」准备的、与套件行无关。
+- **修法**：换线日（1）确认 suite-layer 的 19 行加载的是运行时副本（真机 `--dump-config` + 日志）；
+  （2）按 `profile-supply-chain.md` 复核镜像并更新该文档；（3）`docs/agents/process-rules.md` 的
+  「镜像拥有 PACKAGES」一条随之改写（它描述的是旧解析顺序）。
+- **验证方式**：真机启动日志无 `disabling profile plugin row`；`profiles:audit` / `profiles:peers`；插件
+  版本在进程里正确（`/status` 或插件的 settings 页显示的版本号）。
+
+
 
 ### 3.1 `web_fetch` 的传输错误码分类
 
@@ -353,6 +441,42 @@ CUA 7 篇、cordis-root、两篇 package-export-cleanup、forge 3 篇、PTC 各�
 `summaryEventSeq`、`OarFailure|NativeError`、`useSessionStatus`、`filesApiTimeoutMs`、`launchWaitMs`、
 `imageMaxBytes`（仅 locale key）、`overlayPaths`、`cookieMaxAgeDays` → **均 0 命中**。
 
+### 4.5 alpha.3 的 30 篇指南：判读后不涉及本仓的清单 `[实测：grep + 读]`
+
+逐篇判读（全文在 `scratch/kernel-0.2.3-alpha.3/guides/`）。「不涉及」的判据是对应表面在本仓 **0 命中**
+或只命中 `node_modules`：
+
+- `tool-registry-roots`（工具执行器改根注册表）：本仓只用 `ctx.tools.register(defineTool(...))`（28 处），
+  指南中被移除的 API（`setExecutor`、`register(tool,{when})`、`resolve`、`executable`、`definitions`、
+  `schemas`、`ResolvedToolSet`、`ToolActivation*`、`createRunCodeTool`、`RunCodeConfig`、`executeToolBatch`、
+  `maxParallel`、`ToolExecutionSource`、`reject(name,nested)`）**0 命中**；`ToolDefinition.guidance` 是新增
+  可选成员（预检 note）。`tools/pre-execute|execute|post-execute` 监听器在 codegraph / hooks / rewind 三处，
+  事件载荷未变（预检 declarations 无相关发现），换线日真机复验。
+- `conversation-focus-kinds`：`ConversationFocus` / `accepts` / `openView` 在本仓 0 命中——两个
+  `conversation.view` 注册（代码图谱 Files、侧边栏 Git）走 slot，不用 request/focus。
+- `general-settings-group-slots`：`settings.general.item` 只命中 `node_modules`；本仓的设置节全部走顶层
+  `settings.section`。
+- `slot-class-name-props`：`contextMenu.button` 与 `conversation.hero.brand.mark` 的 `className` 在本仓 0 命中
+  （品牌鲸鱼画在 `conversation.hero.frame`）。
+- `theme-standard-prop` / `responsive-standard-props`：本仓不手工构造 `GlobalStandardProps`/`PropsRuntime`
+  （0 命中），组件测试也不渲染 slot。
+- `sqlite-event-rows`：本仓不启用 SQLite Session 存储；`session-query-sqlite` 行的 config（`path`/`openAt`）
+  在 alpha.3 未变。
+- `time-context-reminder`、`voice-input-cloud-default`、`cua-macos-show`、`cua-windows-partial-observations`、
+  `windows-cua-identities`、`forge-local-changes-head`、`forge-review-lists-host-scope`、
+  `forge-viewer-list-rows`、`sdk-cordis-inspect`、`headless-session-preset`、
+  `cordis-inspect-providers-host-runner`（我们只读 `cordis_inspect` 工具，C5 已覆盖）、
+  `session-panel-indicators`、`invalid-tool-arguments-code`（swarm 分类的是启动错误，不是工具参数码）、
+  `desktop-channel-convergence`（上游桌面应用的升级器，不是本仓的外壳）：不涉及。
+- `apply-patch-default-on`：上游 `tool-fs` 默认让 `applyPatch` 跟随 `edit`，于是 profile 默认多出 `apply_patch`
+  工具。本仓 overlay 不改 `tool-fs`，属于跟随上游默认（不是必改项，写在这里以免换线后被当成漂移）。
+- `workspace-changes-timeout`：`workspace-changes.timeoutMs` 30 s → 3 s，慢于 3 s 的轮次不再显示改动文件卡片。
+  该卡片是上游的；本仓侧边栏 Git 面板走自己的路由，不受影响。
+- `factory-content-roots` / `hoc-slot-children-outlet` / `list-item-roots`：已并入 C11 的结构选择器检查。
+- `bundle-row-package-selection`：C12。
+- 新增 29 个包（experimental 环境/IM/朗读/TTS/帧转发/sidechat 等）：web-app bundle 只把 `ui-responsive`、
+  `script-realm`、`script-realm-iframe`、`shared-texture` 四行列进来，其余仍是按需挂载；本仓不引用，无动作。
+
 ## 5 产品层决定（属业主，换线日前定）
 
 | # | 决定 | 建议 | 依据 |
@@ -362,6 +486,8 @@ CUA 7 篇、cordis-root、两篇 package-export-cleanup、forge 3 篇、PTC 各�
 | D3 | `creation-recommendations` / `plugin-recommendations` 保留还是禁用 | **保留上游默认，换线后观察** | 前者注入 `pluginManager` 与 `subagents`，点「创建」后后台生成并安装插件；后者点「启用」即改写整个 profile，可能连带唤醒连接器。与 `plugin-market`、工作台的 Creator 入口职责相邻（见 `plugin-market-boundary.md`），但这是上游默认行为，没有证据表明它与本仓冲突 |
 | D4 | `plugin-ppt` 的 `/` 菜单「文档」「表格」两行 | **合并为一行 `office`** | §2.3：两行指向的技能已不存在；模块的约束是「候选名即技能名」，两行同名会撞 |
 | D5 | `cli-account` / `upstream-skills` | 保留 | 默认零动作；装了 CLI 应用类连接器后才会 spawn 厂商 CLI、从 `codeload.github.com` 下载 |
+| D6 | alpha.3 新增的 `agent-preset-registry` 行（base 默认 disabled）是否启用 | **先不动** | 它是「声明式 preset 选择工具/提示词/技能、同进程多组合」的另一套机制，与 `plugin-presets` 的 `.agent-presets` 目录格式不是一回事；默认关着，换线后观察上游是否把它接到 UI 再定 |
+| D7 | alpha.3 起 `apply_patch` 跟随 `edit` 默认出现 | **保留上游默认** | 本仓 overlay 不改 `tool-fs`；要否决就是 `config.applyPatch: false`，等有人明确不要它再说 |
 
 另：`tool-cordis`（standard 预设新增）会把行 id、插件名、Config 状态、`packageDir`（宿主路径）与 Config 的
 JSON Schema 送进模型上下文，不返回配置值。属于 §1.1 的 (a) 类，跟随上游默认。
@@ -448,10 +574,13 @@ alpha.2 的两条必改项预检当时都**读成没问题**，各因为一处�
    cordis 一家的 `peers`（§6.4），这两条不必再靠人眼。
 2. **裁决** D1–D4；D2 若禁用，overlay 加 `remote-connection` 的 disable 行。
 3. **先改不依赖安装的**：C1 宿主握手（认证边界，独立安全审查）；C3 拆暂存；C4 锁同步；C5 技能正文；
-   C6 选择器特异性；**C9 workflow 的 Node 下限**（`ci.yml` ×2、`release.yml` ×3 → `24.22.3`）。
+   C6 选择器特异性；**C9 workflow 的 Node 下限**（`ci.yml` ×2、`release.yml` ×3 → `24.22.3`）；
+   **C10 React 19 的 manifest 与代码**（`react`/`react-dom`/`@types/*` 抬到 19.3，扫 React-18-only 用法）；
+   **C11 的 `/client` 改名**（98 处 import + 19 个文件的 `declare module`）。
 4. **换线**：C7（含 cordis 一家的 spec）。
 5. **依赖新线的代码**：C2（含 client 半内联与 devDependency）、C3 的菜单行与技能正文、探针与测试夹具
-   （office-menu、probe-routes、host-arg-shape、host-web、kernel-preflight）。
+   （office-menu、probe-routes、host-arg-shape、host-web、kernel-preflight）；**C12 的镜像复核**
+   （suite-layer 行加载运行时副本、profile 镜像改路径行或确认为无关）。
 6. **门禁**（全部裸跑）：`npm run typecheck` → 19 个插件 `build` + `test` + `plugin-gates` → `npm test`
    （先清 `PATH` 里含 `pnpm` 的段）→ `check:graph` / `check:suites:gate` / `check:slots` / `check:touchpoints:gate`
    → `check:preflight --line-policy=exact`。
@@ -461,15 +590,20 @@ alpha.2 的两条必改项预检当时都**读成没问题**，各因为一处�
    （后两条是新校验的文案，不在 `check:plugins` 的失败规则里）→ 探针 `probe-routes.cjs`、`probe-workbench.cjs`、
    `probe-office-menu.cjs`、`probe-whale.mjs`、`probe-settings-rail.mjs`、`probe-settings-nav.cjs`。
 8. **真机** M1–M5 + 渲染面每插件判定；重点看四处：握手起得来、设置页出现在插件页后的 `close()`、
-   rewind 在系统消息分节更新下的锚点、日面板间距。
+   rewind 在系统消息分节更新下的锚点、日面板间距；alpha.3 起再加：React 19 下每个注入面都画得出来
+   （C10）、动态包后 `__DSH_BOOT__.entries` 三个 immediately 包在册（C11）、宫格/列表/工厂三处结构选择器
+   仍命中（C11）。
 9. **发布**：changesets 与插件版本 bump；载荷资产按新内核版本上传（kit 钉版不变，不走两步顺序）。
 10. **收尾**：C8 文档同步；本文改 Status 并把执行记录归档到 `docs/archive/kernel-line/`。
 
 ## 9 未验证项与风险
 
-- **没有启动过 alpha.1 / alpha.2 内核。** 所有「会不会坏」的结论来自已发布声明、源码与指南；握手超时、`ready.url`
-  不带 cookie 时的状态码、C6 的 8 px 间距、C2 内联后的菜单排序，全部 `[待验证]`。alpha.2 还多一条：Node 24.22.3
-  下运行时与各原生模块（office kit、pty 等）的实际行为未验——上游自家桌面应用就是这么出的，预期满足。
+- **没有启动过 alpha.1 / alpha.2 / alpha.3 内核。** 所有「会不会坏」的结论来自已发布声明、源码与指南；握手超时、
+  `ready.url` 不带 cookie 时的状态码、C6 的 8 px 间距、C2 内联后的菜单排序，全部 `[待验证]`。alpha.2 还多一条：
+  Node 24.22.3 下运行时与各原生模块（office kit、pty 等）的实际行为未验——上游自家桌面应用就是这么出的，
+  预期满足。alpha.3 再多三条：React 19 下 19 个插件是否有漏网的 18-only 用法（C10，`tsc` 只能看见类型面）、
+  三个 client 动态包之后模块表与注入样式的实际渲染（C11）、bundle 行解析顺序下真机 profile 到底加载哪份包
+  （C12）。
 - **宿主构建未跑**：`tsc -b apps/desktop-host/tsconfig.json` 在 `--filter` 安装树上跨新增的 references 是否通过，
   以及 host 把 `dsh-api-workspace-files` 打进 bundle 后的运行期闭包。
 - **CI 的 pnpm 是 11.7.0**，上游检出的 `packageManager` 是 11.28.5——既有偏差，进入检出后是否自动切换未验。
