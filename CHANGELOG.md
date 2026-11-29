@@ -8,6 +8,18 @@ DSH APP 的版本变更记录。每个版本只记录相对**上一发布版**�
 
 双语条目对齐维护：`### 中文` / `### English` 子节条目一一对应、顺序一致，新条目加在列表顶部。
 
+## [v0.21.0] - 2026-11-29
+
+### 中文
+- 新增独立的图像生成插件：可保存多份配置（各自的端点、模型、写只密钥与请求模板）并指定默认，同时服务演示文稿与日常任务；设置区用官方设置表单原语；演示文稿插件改为调用它，关于行回到末位。
+- 演示文稿新增第二轴「艺术风格」：五套 image-first 画风（二次元赛璐璐、电影感摄影、3D 黏土、编辑拼贴、蓝图暗色），各自带净板提示词、风格 DNA 与配色；模板决定版式，风格决定净板画风，品牌色/配色仍可覆盖文字配色。模板面板新增「艺术风格」分类与五张示意卡（选中自动带出推荐版式），网格下方保留风格行用于混搭；系统提示词逐字下发净板提示词，渲染回退也使用风格配色。
+- 撤回插件：预览里放得下的一侧现在整段显示，纯追加或纯删除不再把短的一侧裁到只剩尾部；回合标记改在工具运行之前落下，并行派发的第二个工具不会再重拍快照。
+
+### English
+- New standalone image-generation plugin: multiple named profiles (each with its own endpoint, model, write-only key and request template) plus one default serve decks and everyday tasks; the settings page uses the official settings primitives; the presentation plugin consumes it, and the About row returns to the end of the rail.
+- Presentations gain a second axis, art style: five image-first directions (anime cel, cinematic still, 3D clay, editorial collage, blueprint dark), each with a plate prompt, style DNA and palette. The template owns the layout; the style owns the artwork, while a brand colour or colourway still overrides the text palette. The panel gains an Art styles tab with five specimen cards (a pick also brings its suggested layout), the style row below the grid stays for mixing, the system prompt carries the plate prompt verbatim, and the render fallback uses the style palette.
+- Rewind plugin: a preview side that fits is now shown whole, so a pure append or deletion no longer cuts the shorter side down to its tail; the turn is marked before a tool runs, so a second tool dispatched in parallel no longer re-takes the snapshot.
+
 ## [v0.20.0] - 2026-11-26
 
 ### 中文
