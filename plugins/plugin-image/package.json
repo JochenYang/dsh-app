@@ -1,0 +1,84 @@
+{
+  "name": "@dsh-app/plugin-image",
+  "description": "DSH APP image generation: named profiles (each with its own URL, model, write-only key and request template) plus one default, shared by every task. The neutral image_status / image_generate / image_inspect tools write workspace images for a deck, a document, a page or a game asset; the 图像生成 settings section manages the profiles and the default with the official settings-form primitives.",
+  "version": "0.1.0",
+  "icon": "./icon.svg",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "types": "./lib/client.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-slots"
+      ],
+      "platform": "web"
+    }
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node scripts/test.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "jpeg-js": "^0.4.4",
+    "pngjs": "^7.0.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/dsh-atomic-write": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-connection": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-locale": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-primitives": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-renderer": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-settings": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-slots": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-home-paths": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "^0.2.2-rc.5",
+    "react": "^18.2.0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-agent": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-atomic-write": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-connection": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-locale": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-primitives": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-renderer": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-settings": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-slots": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-home-paths": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-util-values": "^0.2.2-rc.5",
+    "@types/node": "^22.10.2",
+    "@types/pngjs": "^6.0.5",
+    "@types/react": "18.3.1",
+    "@types/react-dom": "^18.3.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.7.2"
+  },
+  "license": "MIT"
+}

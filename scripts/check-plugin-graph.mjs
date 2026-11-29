@@ -153,6 +153,11 @@ export function checkHanCharacters(repoRoot) {
     // half, whose copy belongs in the plugin's own dictionary.
     'plugins/plugin-pdf/src/',
     'plugins/plugin-ppt/src/',
+    // The image capability's model-facing layer: tool descriptions, their
+    // argument hints and the single actionable failure values are zh-CN, the
+    // same class as the office pair above. Its `client/` half keeps the
+    // dictionary rule.
+    'plugins/plugin-image/src/',
   ]
   const ALLOWLIST = new Set([
     // plugin-brand's route labels: documented at routes.ts and in the file

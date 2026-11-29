@@ -24,6 +24,10 @@ const BASELINE = {
   'plugin-brand': 0,
   'plugin-client-ui': 1,
   'plugin-effort': 0,
+  // Four boundary casts: each is a tool answer whose readonly record is not
+  // assignable to JsonValue, the same `as unknown as JsonValue` shape plugin-ppt
+  // and plugin-pdf already use for their tool results.
+  'plugin-image': 4,
   'plugin-hooks': 2,
   'plugin-market': 1,
   'plugin-mcp': 1,

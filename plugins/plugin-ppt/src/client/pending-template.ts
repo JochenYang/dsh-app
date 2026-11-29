@@ -13,10 +13,11 @@
  * `null` for 常规主题. Turning the mode off on the hero clears the slot instead
  * of parking a value, because the session default is already off.
  *
- * The colour source rides along (`brand` / `palette`, both nullable): a hero pick
- * already carries a colourway or a brand colour when the user set one before any
- * session existed, and handing over only the template would land the deck in the
- * template's own palette — a colour the user had already changed.
+ * The colour source rides along (`brand` / `palette` / `style`, all nullable): a hero
+ * pick already carries a colourway, a brand colour or an art direction when the user
+ * set one before any session existed, and handing over only the template would land
+ * the deck in the template's own palette or with no artwork direction — a choice the
+ * user had already made.
  *
  * @module @dsh-app/plugin-ppt/client/pending-template
  */
@@ -28,6 +29,8 @@ export interface PendingPick {
   readonly brand?: string | null
   /** Colourway id; absent/null means "template's own". */
   readonly palette?: string | null
+  /** Art-style id; absent/null means "no image-first direction". */
+  readonly style?: string | null
 }
 
 /** Parked pick, or `undefined` when the slot is empty. */

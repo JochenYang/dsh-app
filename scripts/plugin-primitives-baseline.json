@@ -1,0 +1,20 @@
+{
+  "plugins/plugin-archives/src/client/archives-section.tsx": 1,
+  "plugins/plugin-client-ui/src/client/models-advanced/create-provider.tsx": 1,
+  "plugins/plugin-client-ui/src/client/models-advanced/entry-editor.tsx": 5,
+  "plugins/plugin-client-ui/src/client/models-advanced/provider-discovery.tsx": 1,
+  "plugins/plugin-client-ui/src/client/models-advanced/template-picker.tsx": 1,
+  "plugins/plugin-client-ui/src/client/models-advanced/ui.tsx": 1,
+  "plugins/plugin-hooks/src/client/hooks-section.tsx": 13,
+  "plugins/plugin-market/src/client/panel.tsx": 2,
+  "plugins/plugin-market/src/client/skills-tab.tsx": 1,
+  "plugins/plugin-mcp/src/client/mcp-section.tsx": 12,
+  "plugins/plugin-memory/src/client/memory-section.tsx": 1,
+  "plugins/plugin-ppt/src/client/ppt-entry.tsx": 1,
+  "plugins/plugin-presets/src/client/presets-section.tsx": 2,
+  "plugins/plugin-sidebar/src/client/git-tab.tsx": 2,
+  "plugins/plugin-swarm/src/client/swarm-section.tsx": 1,
+  "plugins/plugin-todo/src/client/editor.tsx": 1,
+  "plugins/plugin-usage/src/client/usage-section.tsx": 1,
+  "plugins/plugin-websearch/src/client/websearch-section.tsx": 5
+}

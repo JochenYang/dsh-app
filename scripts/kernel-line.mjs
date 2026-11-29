@@ -54,6 +54,7 @@ export const SUITE_PLUGINS = [
   '@dsh-app/plugin-mcp',
   '@dsh-app/plugin-hooks',
   '@dsh-app/plugin-ppt',
+  '@dsh-app/plugin-image',
   '@dsh-app/plugin-market',
   '@dsh-app/plugin-presets',
   '@dsh-app/plugin-pdf',

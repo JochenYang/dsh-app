@@ -203,6 +203,22 @@ describe('PALETTE_PRESETS — colourways a page can wear on any layout', () => {
     assert.equal(resolvePalette({ palette: 'no-such-colourway' }).source, 'template', 'an unknown id falls back instead of crashing')
     assert.equal(presetById('no-such-colourway'), undefined)
   })
+
+  it('resolves an art style below the colour choices and above the template', () => {
+    const style = {
+      background: '#f7f1e6',
+      text: '#1e1b18',
+      accent: '#c2411f',
+      surface: '#efe4d2',
+      secondary: '#5e554c',
+      muted: '#857b70',
+    }
+    assert.equal(resolvePalette({ style }).source, 'style')
+    assert.deepEqual(resolvePalette({ style }).palette, style)
+    assert.equal(resolvePalette({ palette: 'ikb', style }).source, 'preset')
+    assert.equal(resolvePalette({ brand: '#1e2bfa', style }).source, 'brand')
+    assert.equal(resolvePalette({ style: null }).source, 'template')
+  })
 })
 
 describe('themeColorsYaml', () => {

@@ -25,6 +25,7 @@ import type { HostConnectionFetch } from '@deepseek-ai/dsh-client-connection'
 import { PptModeStore } from './mode-store.ts'
 import { claimOfficeActive, readOfficeActive, releaseOfficeActive } from './office-active-store.ts'
 import { PALETTE_PRESETS, presetById } from './palette.ts'
+import { allStyles, styleById, styleByIdSync, styleCoverBytes, styleView } from './styles.ts'
 import { allTemplates, templateById, templateCoverBytes } from './templates.ts'
 
 /**
@@ -109,13 +110,18 @@ function modeStateOf(store: PptModeStore, sessionId: string): {
   template: string | null
   brand: string | null
   palette: string | null
+  style: string | null
   updatedAt: number | null
 } {
+  const styleId = store.styleOf(sessionId)
   return {
     enabled: store.isEnabled(sessionId),
     template: store.templateOf(sessionId),
     brand: store.brandOf(sessionId),
     palette: store.paletteOf(sessionId),
+    // A style that no longer exists reads as "none" instead of handing the client a
+    // dangling id it would render as a selected-but-blank chip.
+    style: styleId === null ? null : styleByIdSync(styleId)?.id ?? null,
     updatedAt: store.updatedAtOf(sessionId),
   }
 }
@@ -148,10 +154,23 @@ export function registerPptRoutes(
         // capsule label); the picker panel fetches with covers.
         const covers = new URL(request.url).searchParams.get('covers') !== '0'
         try {
-          // The colourways ride along with the catalog: the panel shows one list of
-          // layouts and one list of colours, and a second round trip would let the two
-          // disagree while the user is looking at them.
-          return ok({ templates: await templateViews(covers), palettes: PALETTE_PRESETS })
+          // The colourways and the art styles ride along with the catalog: the panel
+          // shows one list of layouts, one list of colours and one list of directions,
+          // and a second round trip would let them disagree while the user is looking
+          // at them. Covers are opt-in for the same reason template covers are.
+          const catalogStyles = await Promise.all((await allStyles()).map(async (style) => {
+            const view = styleView(style)
+            if (!covers) return view
+            const bytes = await styleCoverBytes(style)
+            return bytes === undefined
+              ? view
+              : { ...view, cover: `data:image/jpeg;base64,${bytes.toString('base64')}` }
+          }))
+          return ok({
+            templates: await templateViews(covers),
+            palettes: PALETTE_PRESETS,
+            styles: catalogStyles,
+          })
         } catch (cause: unknown) {
           return fail(500, 'catalog-error', `模板目录读取失败：${cause instanceof Error ? cause.message : String(cause)}`)
         }
@@ -162,6 +181,10 @@ export function registerPptRoutes(
       methods: ['GET', 'POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
+        // The mode state resolves a stored style id against the catalog. Load it first
+        // so a restart followed by a direct GET cannot read a real selection as null
+        // just because the panel was never opened in this process.
+        await allStyles()
         if (request.method === 'GET') {
           const sessionId = new URL(request.url).searchParams.get('sessionId')
           if (sessionId === null || sessionId === '') {
@@ -205,9 +228,17 @@ export function registerPptRoutes(
             && (typeof palette !== 'string' || presetById(palette) === undefined)) {
             return fail(400, 'bad-request', `未知配色 id：${JSON.stringify(palette)}`)
           }
+          // Art style: same three-state contract (absent keeps, null clears, an id must
+          // exist). An unknown id is a 400 rather than a silent "none", which would
+          // make the click look like it did nothing.
+          const style = body.style
+          if (style !== undefined && style !== null
+            && (typeof style !== 'string' || await styleById(style) === undefined)) {
+            return fail(400, 'bad-request', `未知艺术风格 id：${JSON.stringify(style)}`)
+          }
           if (enabled) {
             const normalizedBrand = typeof brand === 'string' ? brand.toLowerCase() : brand
-            store.set(sessionId, template === null ? null : template, normalizedBrand, palette)
+            store.set(sessionId, template === null ? null : template, normalizedBrand, palette, true, style)
             await claimOfficeActive(activeFile, sessionId)
           } else {
             // Turning the switch off keeps the session's colours: they belong to the

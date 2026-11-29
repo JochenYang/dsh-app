@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "order": 2,
+  "id": "cinematic-still",
+  "name": "电影感摄影",
+  "nameEn": "Cinematic Still",
+  "description": "35mm 电影剧照质感：深炭黑画面、暖琥珀高光、冷青阴影，适合叙事与品牌片。",
+  "styleDna": [
+    "画面媒介：35mm 电影剧照，变形宽银幕构图，真实光学质感；不是插画、不是 3D、不是霓虹赛博。",
+    "色彩：炭黑与深灰占画面 60–70%，暖琥珀高光落在主体边缘，冷青只出现在阴影里；文字用暖白，强调色用琥珀金。",
+    "构图：主体偏置三分之一，背景保留大面积暗部或柔焦环境给原生文字；用门窗、走廊、桌面等真实空间形成纵深。",
+    "光与材质：单侧窗光或 practical light，深阴影、柔和高光滚降、浅景深、细颗粒；避免均匀打光与高饱和滤镜。",
+    "禁止：画面内出现任何文字、字幕、字母、数字、logo、水印；禁止霓虹赛博、HUD、过度调色和塑料皮肤。"
+  ],
+  "platePrompt": "Cinematic 35mm film still of {subject}, anamorphic widescreen composition, soft directional window light, deep charcoal shadows, warm amber highlights with a cool teal shadow accent, shallow depth of field, fine film grain, muted production-design palette, large quiet dark areas for typography, no text, no letters, no numbers, no logos, no watermark, no subtitles",
+  "negative": "neon cyberpunk, sci-fi HUD, illustration, cartoon, 3D render, text, letters, numbers, logo, watermark, subtitle, flat lighting, oversaturated",
+  "palette": {
+    "background": "14161A",
+    "text": "F2EDE4",
+    "accent": "D9A441",
+    "surface": "1E2228",
+    "secondary": "B8C0C9",
+    "muted": "8A939D"
+  },
+  "recommendedTemplates": ["dsh-graphite-executive", "dsh-broadside", "dsh-slate-grid"]
+}

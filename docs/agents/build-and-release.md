@@ -116,7 +116,7 @@ ran anyway failed a whole release on
    import `@deepseek-ai/dsh-client-ui-primitives` and all fourteen now carry
    `"@deepseek-ai/dsh-client-ui-primitives": "^0.2.1-rc.1"` in both fields, the
    spec the first three already used. Measured on fresh copies installed with the
-   workflows' own command: every one of the nineteen plugins RUNS the type gate
+   workflows' own command: every one of the twenty plugins RUNS the type gate
    (none skips), where eleven used to skip.
 2. **`pluginMissingPeers` stays as the guard** — read from each plugin's own
    `peerDependencies`, never a list here; a peer also counts as resolvable through

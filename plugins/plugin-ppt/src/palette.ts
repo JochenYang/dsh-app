@@ -433,7 +433,7 @@ export function presetById(id: string): PalettePreset | undefined {
 }
 
 /** Which source a deck's colours came from, for the sentence the prompt states. */
-export type PaletteSource = 'template' | 'preset' | 'brand'
+export type PaletteSource = 'template' | 'preset' | 'brand' | 'style'
 
 /** The colours a session runs with, and where they came from. */
 export interface ResolvedPalette {
@@ -449,16 +449,21 @@ export interface ResolvedPalette {
 /**
  * Resolve the colours a session should use.
  *
- * Precedence is brand over preset over the template's own, and it is stated rather
- * than implied: a session can carry both values (the user typed a brand colour and
- * later picked a colourway), and a silent winner is how a deck ends up wearing neither
- * of the two the user chose.
+ * Precedence is brand over colourway over art style over the template's own, and it
+ * is stated rather than implied: a session can carry all three values (the user typed
+ * a brand colour, later picked a colourway, and kept an art style), and a silent
+ * winner is how a deck ends up wearing none of the choices the user made.
  *
- * @param state - the session's `brand` and `palette` fields.
+ * @param state - the session's `brand` / `palette` fields and the selected style's
+ *   palette, when one is active.
  * @returns the resolved source; `template` carries no palette, because the manifest is
  *   supposed to take the template's own and this module never sees it.
  */
-export function resolvePalette(state: { readonly brand?: string | null, readonly palette?: string | null }): ResolvedPalette {
+export function resolvePalette(state: {
+  readonly brand?: string | null
+  readonly palette?: string | null
+  readonly style?: Palette | null
+}): ResolvedPalette {
   if (typeof state.brand === 'string' && state.brand !== '') {
     const derived = derivePalette(state.brand)
     return { source: 'brand', palette: derived.palette, report: derived.report }
@@ -466,6 +471,9 @@ export function resolvePalette(state: { readonly brand?: string | null, readonly
   if (typeof state.palette === 'string' && state.palette !== '') {
     const preset = presetById(state.palette)
     if (preset !== undefined) return { source: 'preset', preset, palette: preset.colors }
+  }
+  if (state.style !== undefined && state.style !== null) {
+    return { source: 'style', palette: state.style }
   }
   return { source: 'template' }
 }

@@ -72,4 +72,9 @@ test('pending template: the colour source rides along with the template', () => 
 
   pendingTemplate.set({ template: 'dsh-signal', brand: '#1e2bfa', palette: null })
   assert.deepEqual(pendingTemplate.consume(), { template: 'dsh-signal', brand: '#1e2bfa', palette: null })
+
+  // The art direction is part of the decision too: handing over only the template
+  // would start the deck with no image-first look.
+  pendingTemplate.set({ template: 'dsh-soft-editorial', style: 'anime-cel' })
+  assert.deepEqual(pendingTemplate.consume(), { template: 'dsh-soft-editorial', style: 'anime-cel' })
 })

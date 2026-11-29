@@ -45,7 +45,7 @@ import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { HostObservable, StandardSourceBinding, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { OFFICE_ACTIVE_FORMAT } from '../office-format.ts'
 import { pptModeApi } from './api.ts'
-import type { ModeUpdate, ModeValue, PalettePresetView, TemplateView } from './api.ts'
+import type { ArtStyleView, ModeUpdate, ModeValue, PalettePresetView, TemplateView } from './api.ts'
 import { PPT_LABEL, UNLOADED_MODE, capsuleState, resolveCapsuleMode } from './capsule-state.ts'
 import { NS as PPT_NS } from './locales.ts'
 import type { PptKey } from './locales.ts'
@@ -129,6 +129,7 @@ function sessionIdOf(binding: StandardSourceBinding): string | undefined {
 /** Picker tabs; categories with no templates are dropped at render time. */
 const TABS: readonly { id: string, labelKey: PptKey }[] = [
   { id: 'all', labelKey: 'tab.all' },
+  { id: 'style', labelKey: 'tab.style' },
   { id: 'business', labelKey: 'tab.business' },
   { id: 'consulting', labelKey: 'tab.consulting' },
   { id: 'work', labelKey: 'tab.work' },
@@ -136,6 +137,27 @@ const TABS: readonly { id: string, labelKey: PptKey }[] = [
   { id: 'editorial', labelKey: 'tab.editorial' },
   { id: 'promotion', labelKey: 'tab.promotion' },
 ]
+
+/**
+ * Built-in style ids → their dictionary keys.
+ *
+ * A style is host data, but its NAME is user-visible copy and therefore belongs in
+ * the dictionary: the host's `name` / `nameEn` are a fallback for a style this client
+ * build does not know, not the primary label. The map is literal so a typo is a
+ * compile error against the key union.
+ */
+const STYLE_LABEL_KEYS: Readonly<Record<string, PptKey>> = {
+  'anime-cel': 'style.animeCel',
+  'cinematic-still': 'style.cinematicStill',
+  'clay-render': 'style.clayRender',
+  'collage-editorial': 'style.collageEditorial',
+  'blueprint-dark': 'style.blueprintDark',
+}
+
+function styleLabel(style: ArtStyleView, t: Translate): string {
+  const key = STYLE_LABEL_KEYS[style.id]
+  return key === undefined ? style.name : t(key)
+}
 
 /** One template card: real cover preview + name + one-line description. */
 function TemplateCard(props: {
@@ -169,6 +191,52 @@ function TemplateCard(props: {
 }
 
 /**
+ * One art-style card. It lives in the same grid as the layout templates so the five
+ * directions are discoverable where a user looks for a look — but it is not a
+ * template: picking it chooses the STYLE (and the first recommended layout when no
+ * layout is picked yet), while the style row below stays available for mixing.
+ */
+function StyleCard(props: {
+  style: ArtStyleView
+  layoutName: string
+  picked: boolean
+  active: boolean
+  t: Translate
+  onPick: () => void
+}): ReactNode {
+  const { style, layoutName, picked, active, t } = props
+  const classes = picked ? 'dshPptCard dshPptStyleCard dshPptCardPicked' : 'dshPptCard dshPptStyleCard'
+  return (
+    <button
+      type="button"
+      className={classes}
+      aria-pressed={picked}
+      onClick={props.onPick}
+    >
+      <span className="dshPptCardFrame">
+        {style.cover !== undefined
+          ? <img className="dshPptCardCover" src={style.cover} alt="" loading="lazy" decoding="async" />
+          : (
+            <span
+              className="dshPptCardCover dshPptStyleCoverFallback"
+              style={{ background: style.palette['background'] ?? 'transparent', color: style.palette['text'] ?? 'inherit' }}
+            >
+              <span className="dshPptStyleFallbackName">{style.name}</span>
+              <span className="dshPptStyleFallbackBar" style={{ background: style.palette['accent'] ?? 'transparent' }} />
+            </span>
+          )}
+        <span className="dshPptStyleTag">{t('card.styleTag')}</span>
+        {(picked || active) && (
+          <span className="dshPptCardBadge">{picked && !active ? t('card.picked') : t('card.active')}</span>
+        )}
+      </span>
+      <span className="dshPptCardName">{styleLabel(style, t)}</span>
+      <span className="dshPptCardBlurb">{t('card.styleBlurb', { template: layoutName })}</span>
+    </button>
+  )
+}
+
+/**
  * The template-selection overlay. Tab and pick state are local on purpose:
  * they must never round-trip to the host or re-render the capsule — only
  * onApply (使用此模板) and onDisable (关闭 PPT 模式) leave the panel, once,
@@ -177,26 +245,33 @@ function TemplateCard(props: {
  */
 function TemplatePanel(props: {
   activeId: string | null
+  activeStyle: string | null
   initialPick: string | null
   initialBrand: string | null
   initialPalette: string | null
+  initialStyle: string | null
   pending: boolean
   t: Translate
-  onApply: (templateId: string, colours: { brand: string | null, palette: string | null }) => void
+  onApply: (templateId: string, choices: { brand: string | null, palette: string | null, style: string | null }) => void
   onDisable: () => void
   onClose: () => void
 }): ReactNode {
-  const { activeId, pending, t, onApply, onDisable, onClose } = props
+  const { activeId, activeStyle, pending, t, onApply, onDisable, onClose } = props
   const [tab, setTab] = useState('all')
   const [picked, setPicked] = useState<string | null>(props.initialPick)
   const [templates, setTemplates] = useState<readonly TemplateView[] | undefined>(undefined)
   const [palettes, setPalettes] = useState<readonly PalettePresetView[]>([])
+  const [styles, setStyles] = useState<readonly ArtStyleView[]>([])
   // Colour state is local for the same reason the pick is: nothing leaves the panel
   // until 使用此模板. Choosing a colourway and typing a brand colour are mutually
   // exclusive IN THE UI (each clears the other) even though the host resolves brand
   // over colourway — a panel that let both stand would show two selected colours.
   const [palettePick, setPalettePick] = useState<string | null>(props.initialPalette)
   const [brandText, setBrandText] = useState<string>(props.initialBrand ?? '')
+  // Art direction is independent of the colour source: the style owns the plate
+  // prompt and its own palette, while a brand colour or colourway can still override
+  // the TEXT colours (stated by the hint under the row).
+  const [stylePick, setStylePick] = useState<string | null>(props.initialStyle)
   const [loadError, setLoadError] = useState<string | undefined>(undefined)
 
   const brandNormalized = brandText.trim()
@@ -214,17 +289,42 @@ function TemplatePanel(props: {
   useEffect(() => {
     let cancelled = false
     pptModeApi.templates().then(
-      (value) => { if (!cancelled) { setTemplates(value.templates); setPalettes(value.palettes ?? []) } },
+      (value) => {
+        if (!cancelled) {
+          setTemplates(value.templates)
+          setPalettes(value.palettes ?? [])
+          setStyles(value.styles ?? [])
+        }
+      },
       (cause: unknown) => { if (!cancelled) setLoadError(cause instanceof Error ? cause.message : String(cause)) },
     )
     return () => { cancelled = true }
   }, [])
 
-  const visible = templates === undefined
+  const visibleTemplates = templates === undefined
     ? []
-    : tab === 'all' ? templates : templates.filter(template => template.category === tab)
-  const countOf = (id: string): number =>
-    templates === undefined ? 0 : id === 'all' ? templates.length : templates.filter(template => template.category === id).length
+    : tab === 'all' ? templates : tab === 'style' ? [] : templates.filter(template => template.category === tab)
+  const visibleStyles = tab === 'all' || tab === 'style' ? styles : []
+  const countOf = (id: string): number => {
+    if (templates === undefined) return 0
+    if (id === 'all') return templates.length + styles.length
+    if (id === 'style') return styles.length
+    return templates.filter(template => template.category === id).length
+  }
+  const layoutNameOf = (style: ArtStyleView): string => {
+    const preferred = style.recommendedTemplates[0]
+    if (preferred === undefined) return t('card.styleAnyLayout')
+    return templates?.find(template => template.id === preferred)?.name ?? preferred
+  }
+  const pickStyle = (style: ArtStyleView): void => {
+    setStylePick(style.id)
+    // A style needs a layout to apply to; when the user has not picked one yet,
+    // choose the direction's first recommendation instead of leaving the footer
+    // disabled with no explanation.
+    if (picked !== null) return
+    const fallback = style.recommendedTemplates.find(id => templates?.some(template => template.id === id))
+    if (fallback !== undefined) setPicked(fallback)
+  }
 
   return createPortal(
     <div className="dshPptOverlay" role="presentation" onClick={onClose}>
@@ -269,7 +369,24 @@ function TemplatePanel(props: {
           {loadError !== undefined && (
             <span className="dshPptPanelStatus dshPptPanelStatusError" role="alert">{t('panel.loadFailed', { message: loadError })}</span>
           )}
-          {visible.map(template => (
+          {tab === 'all' && visibleStyles.length > 0 && (
+            <span className="dshPptGroupLabel">{t('panel.styleGroup')}</span>
+          )}
+          {visibleStyles.map(style => (
+            <StyleCard
+              key={style.id}
+              style={style}
+              layoutName={layoutNameOf(style)}
+              picked={style.id === stylePick}
+              active={style.id === activeStyle}
+              t={t}
+              onPick={() => { pickStyle(style) }}
+            />
+          ))}
+          {tab === 'all' && visibleTemplates.length > 0 && (
+            <span className="dshPptGroupLabel">{t('panel.templateGroup')}</span>
+          )}
+          {visibleTemplates.map(template => (
             <TemplateCard
               key={template.id}
               template={template}
@@ -279,6 +396,43 @@ function TemplatePanel(props: {
               onPick={() => { setPicked(template.id) }}
             />
           ))}
+        </div>
+        <div className="dshPptColours dshPptStyles">
+          <span className="dshPptColoursLabel">{t('panel.styleTitle')}</span>
+          <div className="dshPptColourChips" role="radiogroup" aria-label={t('panel.styleTitle')}>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={stylePick === null}
+              className={stylePick === null ? 'dshPptColourChip dshPptColourChipActive' : 'dshPptColourChip'}
+              onClick={() => { setStylePick(null) }}
+            >
+              {t('panel.styleNone')}
+            </button>
+            {styles.map(style => (
+              <button
+                key={style.id}
+                type="button"
+                role="radio"
+                aria-checked={stylePick === style.id}
+                className={stylePick === style.id ? 'dshPptColourChip dshPptColourChipActive' : 'dshPptColourChip'}
+                onClick={() => { setStylePick(style.id) }}
+                title={`${style.nameEn} — ${style.description}`}
+              >
+                <span className="dshPptSwatch" aria-hidden="true">
+                  {['background', 'text', 'accent'].map(slot => (
+                    <span
+                      key={slot}
+                      className="dshPptSwatchPane"
+                      style={{ background: style.palette[slot] ?? 'transparent' }}
+                    />
+                  ))}
+                </span>
+                {styleLabel(style, t)}
+              </button>
+            ))}
+          </div>
+          {stylePick !== null && <span className="dshPptStyleHint">{t('panel.styleHint')}</span>}
         </div>
         <div className="dshPptColours">
           <span className="dshPptColoursLabel">{t('panel.coloursTitle')}</span>
@@ -352,7 +506,11 @@ function TemplatePanel(props: {
             disabled={pending || templates === undefined || picked === null || brandInvalid}
             onClick={() => {
               if (picked === null) return
-              onApply(picked, { brand: brandValid ? brandNormalized.toLowerCase() : null, palette: palettePick })
+              onApply(picked, {
+                brand: brandValid ? brandNormalized.toLowerCase() : null,
+                palette: palettePick,
+                style: stylePick,
+              })
             }}
           >
             {t('panel.apply')}
@@ -404,12 +562,13 @@ export const PptOfficeEntry = memo(function PptOfficeEntry(props: {
   const parkedPick = useSyncExternalStore(pendingTemplate.subscribe, pendingTemplate.get)
   const mode: ModeValue | undefined = sessionId === undefined
     ? parkedPick === undefined
-      ? { enabled: false, template: null, brand: null, palette: null, updatedAt: null }
+      ? { enabled: false, template: null, brand: null, palette: null, style: null, updatedAt: null }
       : {
           enabled: true,
           template: parkedPick.template,
           brand: parkedPick.brand ?? null,
           palette: parkedPick.palette ?? null,
+          style: parkedPick.style ?? null,
           updatedAt: null,
         }
     : boundMode
@@ -475,7 +634,7 @@ export const PptOfficeEntry = memo(function PptOfficeEntry(props: {
       setPanelOpen(false)
     }
     const applyParked = (pick: PendingPick, previous: ModeValue): void => {
-      setBoundMode({ enabled: true, template: pick.template, brand: pick.brand ?? null, palette: pick.palette ?? null, updatedAt: null })
+      setBoundMode({ enabled: true, template: pick.template, brand: pick.brand ?? null, palette: pick.palette ?? null, style: pick.style ?? null, updatedAt: null })
       if (pick.template !== null) setSelected(pick.template)
       // Same rule as the live path: only an off -> on edge seeds the skill
       // reference, so applying a parked template to a session that already had
@@ -486,6 +645,7 @@ export const PptOfficeEntry = memo(function PptOfficeEntry(props: {
         template: pick.template,
         brand: pick.brand ?? null,
         palette: pick.palette ?? null,
+        style: pick.style ?? null,
       }).then(
         (result) => { if (!cancelled) setBoundMode(result) },
         (cause: unknown) => {
@@ -519,7 +679,12 @@ export const PptOfficeEntry = memo(function PptOfficeEntry(props: {
         // The colour source is part of the decision: handing over only the template
         // would land the deck in the template's own palette after the user had already
         // picked a colourway or typed a brand colour.
-        pendingTemplate.set({ template: update.template, brand: update.brand ?? null, palette: update.palette ?? null })
+        pendingTemplate.set({
+          template: update.template,
+          brand: update.brand ?? null,
+          palette: update.palette ?? null,
+          style: update.style ?? null,
+        })
         if (update.template !== null) setSelected(update.template)
         setNotice(PENDING_KEY)
       } else {
@@ -555,9 +720,9 @@ export const PptOfficeEntry = memo(function PptOfficeEntry(props: {
 
   const openPanel = useCallback(() => { setPanelOpen(true) }, [])
   const closePanel = useCallback(() => { setPanelOpen(false) }, [])
-  const applyPicked = useCallback((templateId: string, colours: { brand: string | null, palette: string | null }) => {
+  const applyPicked = useCallback((templateId: string, choices: { brand: string | null, palette: string | null, style: string | null }) => {
     setSelected(templateId)
-    applyMode({ enabled: true, template: templateId, brand: colours.brand, palette: colours.palette })
+    applyMode({ enabled: true, template: templateId, brand: choices.brand, palette: choices.palette, style: choices.style })
   }, [applyMode])
   const disableMode = useCallback(() => { applyMode({ enabled: false, template: null }) }, [applyMode])
 
@@ -655,9 +820,11 @@ export const PptOfficeEntry = memo(function PptOfficeEntry(props: {
       {panelOpen && (
         <TemplatePanel
           activeId={resolved.enabled ? resolved.template : null}
+          activeStyle={resolved.enabled ? mode?.style ?? null : null}
           initialPick={selected}
           initialBrand={mode?.brand ?? null}
           initialPalette={mode?.palette ?? null}
+          initialStyle={mode?.style ?? null}
           pending={busy}
           t={t}
           onApply={applyPicked}

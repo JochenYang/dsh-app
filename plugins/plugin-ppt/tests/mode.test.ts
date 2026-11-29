@@ -97,8 +97,33 @@ test('mode store: the brand colour survives a template switch and a restart', as
   }
 })
 
-test('mode store: a malformed brand colour is dropped at load, never repaired', () => {
-  // The value feeds a colour derivation. Guessing at `1e2bfa` or `#1e2bf` is how a
+test('mode store: the art style survives a template switch, a colour change and a restart', async () => {
+  // The style is a third, independent choice: picking another layout or another
+  // colourway must not silently drop the art direction the user chose for the deck.
+  const { store, file, done } = tempStore()
+  try {
+    store.set('s1', 'dsh-signal', null, null, true, 'anime-cel')
+    assert.equal(store.styleOf('s1'), 'anime-cel')
+
+    store.set('s1', 'dsh-slate-grid')
+    assert.equal(store.styleOf('s1'), 'anime-cel', 'a template switch keeps the style')
+
+    store.setColours('s1', null, 'ikb')
+    assert.equal(store.styleOf('s1'), 'anime-cel', 'a colour change keeps the style')
+
+    await store.flush()
+    const reopened = new PptModeStore(file)
+    reopened.load()
+    assert.equal(reopened.styleOf('s1'), 'anime-cel', 'the style belongs to the deck, not the assembly')
+
+    reopened.set('s1', 'dsh-signal', null, null, true, null)
+    assert.equal(reopened.styleOf('s1'), null, 'null clears it explicitly')
+  } finally {
+    done()
+  }
+})
+
+test('mode store: a malformed brand colour is dropped at load, never repaired', () => {  // The value feeds a colour derivation. Guessing at `1e2bfa` or `#1e2bf` is how a
   // deck ends up with a palette nobody chose, so it is discarded and the template's
   // own colours stand.
   const dir = mkdtempSync(join(tmpdir(), 'ppt-mode-test-'))
@@ -446,6 +471,72 @@ test('mode routes: a colourway is validated, listed in the catalog and survives 
     const cleared = await post(registry, `${ROUTE_PREFIX}/mode`, { sessionId: 's1', enabled: true, template: 'dsh-signal', palette: null })
     assert.equal(cleared.status, 200)
     assert.equal(store.paletteOf('s1'), null)
+  } finally {
+    done()
+  }
+})
+
+test('mode routes: an art style is validated, listed in the catalog and survives a template switch', async () => {
+  // The panel needs the style list in the same response as the layouts, and an unknown
+  // id must be a 400 (a silent "none" would make the click look like it did nothing).
+  const { store, activeFile, done } = tempStore()
+  try {
+    const registry = fakeConnectionFetch()
+    registerPptRoutes(registry, store, activeFile)
+
+    const catalog = await get(registry, `${ROUTE_PREFIX}/templates?covers=0`)
+    assert.equal(catalog.status, 200)
+    const listed = (await envelope(catalog)).value as {
+      styles: { id: string, name: string, palette: Record<string, string>, cover?: string }[]
+    }
+    assert.equal(listed.styles.length, 5)
+    for (const style of listed.styles) {
+      assert.ok(style.id.length > 0 && style.name.length > 0)
+      assert.equal(Object.keys(style.palette).length, 6)
+      assert.ok(!('platePrompt' in style), 'the prompt stays on the host')
+      assert.equal(style.cover, undefined, 'covers=0 omits the style covers')
+    }
+
+    const chosen = await post(registry, `${ROUTE_PREFIX}/mode`, { sessionId: 's1', enabled: true, template: 'dsh-slate-grid', style: 'anime-cel' })
+    assert.equal(chosen.status, 200)
+    assert.equal(store.styleOf('s1'), 'anime-cel')
+
+    const switched = await post(registry, `${ROUTE_PREFIX}/mode`, { sessionId: 's1', enabled: true, template: 'dsh-signal' })
+    assert.equal(switched.status, 200)
+    assert.equal(store.styleOf('s1'), 'anime-cel', 'picking a layout keeps the art style')
+
+    const read = await get(registry, `${ROUTE_PREFIX}/mode?sessionId=s1`)
+    const readValue = (await envelope(read)).value as { style: string | null } | undefined
+    assert.equal(readValue?.style, 'anime-cel')
+
+    const unknown = await post(registry, `${ROUTE_PREFIX}/mode`, { sessionId: 's1', enabled: true, template: 'dsh-signal', style: 'neon-dreams' })
+    assert.equal(unknown.status, 400)
+    assert.equal(store.styleOf('s1'), 'anime-cel', 'a refused write leaves the state alone')
+
+    const cleared = await post(registry, `${ROUTE_PREFIX}/mode`, { sessionId: 's1', enabled: true, template: 'dsh-signal', style: null })
+    assert.equal(cleared.status, 200)
+    assert.equal(store.styleOf('s1'), null)
+  } finally {
+    done()
+  }
+})
+
+test('templateViews: style covers ride with the catalog, and covers=0 omits them', async () => {
+  // The style cards live in the same grid as the layouts, so their covers must come
+  // from the same response; the light fetch (the capsule label) must stay light.
+  const { store, activeFile, done } = tempStore()
+  try {
+    const registry = fakeConnectionFetch()
+    registerPptRoutes(registry, store, activeFile)
+    const full = await get(registry, `${ROUTE_PREFIX}/templates`)
+    assert.equal(full.status, 200)
+    const value = (await envelope(full)).value as {
+      styles: { id: string, cover?: string }[]
+    }
+    assert.equal(value.styles.length, 5)
+    for (const style of value.styles) {
+      assert.ok(style.cover?.startsWith('data:image/jpeg;base64,') === true, `${style.id} cover is a data URL`)
+    }
   } finally {
     done()
   }

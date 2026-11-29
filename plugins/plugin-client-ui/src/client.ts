@@ -364,15 +364,15 @@ export function apply(ctx: ClientContext): void {
 
   // --- 关于 DSH-APP: the versions, the two paths, and the update-check /
   // restart gestures (the checks' only manual entry point; the restart is
-  // shared with the tray). Its own rail row (order 26) rather than a fourth tab of
+  // shared with the tray). Its own rail row rather than a fourth tab of
   // 维护: "what am I running" is a question about the INSTALL, not about the
   // suite's health, and it is the one settings page a user looks for by name.
-  // 26 puts it last of this suite's rows, after 维护 (24) and after upstream's
-  // pinned 已归档会话 row (25) — the rail then reads: data → system → about. ---
+  // 27 keeps it last of this suite's rows, after 维护设置 (26) — the rail then
+  // reads: data → system → about. ---
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',
     id: ABOUT_SECTION_ID,
-    // 27: last, after 维护设置 (26). "What am I running" closes the rail.
+    // 27: last, after 维护设置 (26). "What I am running" closes the rail.
     order: 27,
     // `locale:` puts the namespace-bound `t` seat on the component's props.
     locale: NS,

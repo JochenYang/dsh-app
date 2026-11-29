@@ -211,6 +211,9 @@
     - id: ppt
       name: '@dsh-app/plugin-ppt'
 
+    - id: image
+      name: '@dsh-app/plugin-image'
+
     - id: market
       name: '@dsh-app/plugin-market'
 

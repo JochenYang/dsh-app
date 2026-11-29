@@ -37,6 +37,9 @@ test('source rule: client entry: the office bar is mounted from the session sele
   const client = readFileSync(join(pluginRoot, 'src', 'client.ts'), 'utf8')
   assert.match(client, /mountPptOfficeBar\(ctx\.uiSession\.adapter\.current, seat\)/)
   assert.match(client, /export const inject = \['locale', 'uiSession'\]/)
+  // The capsule is a DOM injection, not a slot occupant, and the image
+  // generation settings page belongs to plugin-image — this client half claims
+  // no settings slot at all.
   assert.doesNotMatch(client, /slots\.register|slots\.inject/)
   assert.doesNotMatch(client, /conversation\.session\.header/)
   assert.doesNotMatch(client, /conversation\.composer\.dock/)

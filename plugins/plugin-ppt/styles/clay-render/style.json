@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "order": 3,
+  "id": "clay-render",
+  "name": "3D 黏土",
+  "nameEn": "Clay Render",
+  "description": "哑光黏土质感的圆润 3D 小场景；奶油底色、陶土强调色，轻松但不幼稚。",
+  "styleDna": [
+    "画面媒介：柔和 3D 黏土渲染，哑光橡皮泥表面，圆润厚实的形体，微缩布景感；不要高光塑料、不要金属、不要写实材质。",
+    "色彩：奶油白与浅砂色占 60–70%，陶土红是强调色，鼠尾草绿或雾蓝只作点缀；文字用深可可色，避免纯黑。",
+    "构图：一个可触摸的小场景占画面三分之一，轻微俯视或等距视角，柔和接触阴影；留出平整浅色区域给原生文字。",
+    "光与材质：大面积柔光箱、柔和阴影、轻微指纹与颗粒；避免硬边高光、强反射和复杂背景。",
+    "禁止：画面内出现任何文字、字母、数字、logo、水印；禁止塑料玩具光泽、真实人物照片和过度景深。"
+  ],
+  "platePrompt": "Soft 3D clay render of {subject}, matte plasticine texture with gentle fingerprints, rounded chunky forms, miniature diorama set, large softbox lighting, soft contact shadows, cream and sand palette with a terracotta accent and a hint of sage, clean uncluttered background with flat space for typography, no text, no letters, no numbers, no logos, no watermark",
+  "negative": "glossy plastic, metal, photorealistic, hard specular highlight, text, letters, numbers, logo, watermark, busy background, hyperreal skin",
+  "palette": {
+    "background": "FBF3EA",
+    "text": "2C2620",
+    "accent": "B04E39",
+    "surface": "F1E3D3",
+    "secondary": "6B5E50",
+    "muted": "7B6C5C"
+  },
+  "recommendedTemplates": ["dsh-soft-editorial", "dsh-blue-professional", "dsh-amber-weekly"]
+}

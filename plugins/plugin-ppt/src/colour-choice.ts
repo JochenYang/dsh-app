@@ -112,5 +112,8 @@ export function chooseColours(
       ? `配色已记录。${when}`
       : `已记录配色「${resolved.preset.name}」${resolved.preset.accentOnBackground < 3 ? '，它的 accent 是色块用色，不要拿它压文字' : ''}。下一次组装会把 theme.colors 六行直接给出。${when}`
 
-  return { status: 'ok', source: resolved.source, colors: resolved.palette, contrast: measured, note }
+  // This tool records brand / colourway only, so the style source cannot arise here;
+  // the explicit mapping keeps the narrower report honest instead of widening it.
+  const source = resolved.source === 'brand' ? 'brand' : resolved.source === 'preset' ? 'preset' : 'template'
+  return { status: 'ok', source, colors: resolved.palette, contrast: measured, note }
 }

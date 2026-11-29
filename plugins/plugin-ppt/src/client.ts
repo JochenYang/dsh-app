@@ -26,6 +26,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Type-only: pulls the slot utility faces and the ui-session service
 // (ctx.uiSession.adapter, the live session selection this client subscribes
 // to) into this compilation unit.
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import { rankByName } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -51,7 +52,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
-/** The client halves this plugin depends on (`locale` provides the copy seat). */
+/**
+ * The client halves this plugin depends on (`locale` provides the copy seat).
+ * The image-generation settings page belongs to `plugin-image`; this half
+ * mounts only the office-bar capsule and the composer's format menu.
+ */
 export const inject = ['locale', 'uiSession']
 
 /**

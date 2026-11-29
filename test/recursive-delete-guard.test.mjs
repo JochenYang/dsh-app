@@ -114,6 +114,11 @@ const AUDIT = [
     why: "wipes the plugin's own `.test-dist` before esbuild writes it",
   },
   {
+    match: 'plugins/plugin-image/scripts/test.mjs',
+    count: 1,
+    why: "wipes the plugin's own `.test-dist` before esbuild writes it",
+  },
+  {
     match: 'plugins/plugin-market/scripts/test.mjs',
     count: 1,
     why: "wipes the plugin's own `.test-dist` before esbuild writes it",

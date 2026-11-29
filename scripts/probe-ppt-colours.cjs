@@ -17,6 +17,8 @@
  *       looks like "a swatch" in a screenshot and carries no information.
  *   C4  The brand-colour input keeps its own width at the panel's narrow floor, and the
  *       label beside it is not squeezed to an unreadable width.
+ *   C5  The art-style row above the colours reuses the same chip/swatch rules and its
+ *       explanatory hint exists, so the second decision is not a row of unstyled text.
  *
  * It boots NO kernel and needs no runtime artifact: the stylesheet is a plain template
  * literal, so the probe BUNDLES `src/client/styles.ts` with esbuild, runs `adoptStyles`
@@ -87,6 +89,12 @@ async function main() {
   record('the evaluated stylesheet carries the colour-row rules',
     css.includes('.dshPptColourChip') && css.includes('.dshPptSwatchPane') && css.includes('.dshPptBrandInput'),
     `${css.length} chars`)
+  record('the evaluated stylesheet carries the art-style row rules',
+    css.includes('.dshPptStyles') && css.includes('.dshPptStyleHint'),
+    'the style row and its hint have a rule each')
+  record('the evaluated stylesheet carries the style-card rules',
+    css.includes('.dshPptStyleCard') && css.includes('.dshPptStyleTag') && css.includes('.dshPptGroupLabel'),
+    'the style card, its tag and the grid group label have rules')
   record('every expression resolved before the sheet reached the DOM',
     !css.includes('${') && !css.includes('undefined') && !css.includes('NaN'),
     css.includes('${') ? 'a ${…} survived evaluation' : 'clean')
@@ -224,9 +232,19 @@ async function main() {
   record('the component renders the row this probe measured',
     component.includes('dshPptColourChips') && component.includes('dshPptSwatchPane') && component.includes('dshPptBrandInput'),
     'ppt-entry.tsx carries the three class names')
+  record('the component renders the art-style row above the colours',
+    component.includes('dshPptStyles') && component.includes('dshPptStyleHint') && component.includes('styleLabel('),
+    'ppt-entry.tsx carries the style row, its hint and the dictionary label lookup')
+  record('the component renders style cards in the template grid',
+    component.includes('function StyleCard') && component.includes('dshPptStyleCard')
+      && component.includes('dshPptGroupLabel') && component.includes("id: 'style'"),
+    'the grid has a style tab, group labels and a style card')
   record('the apply call carries the colour source, so a pick cannot land on the template palette',
     /onApply\(\s*picked,\s*\{\s*brand:/.test(component) && component.includes('palette: palettePick'),
     'applyPicked receives { brand, palette }')
+  record('the apply call carries the art style, so a pick cannot lose the artwork direction',
+    component.includes('style: stylePick'),
+    'applyPicked receives { brand, palette, style }')
 
   console.log('\n--- ppt panel colour row ---')
   for (const line of lines) console.log(line)

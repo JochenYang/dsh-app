@@ -45,9 +45,13 @@
     plugin-workbench (client)  workbench hub: one sidebar entry plus one container that domain
                                workbenches register their cards into
     plugin-ppt / plugin-pdf (dual-face)
-                               office generation: PPTD projects over bundled templates, and PDF
+                               office generation: PPTD projects over bundled templates with five
+                               image-first art styles (layout × artwork), and PDF
                                authoring/reading plus `office_to_pdf` conversion, over the
                                LibreOffice engine installed on demand (§4.1)
+    plugin-image (dual-face)   named image profiles with one default, shared by every task:
+                               image_status lists them, image_generate takes an optional
+                               profile; the presentation skill is one consumer, not the owner
 ```
 
 There is no setup renderer: the first run downloads/activates the kernel in the

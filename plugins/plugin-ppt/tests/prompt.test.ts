@@ -43,17 +43,17 @@ test('prompt: the section provider answers only sessions with PPT mode on', () =
   )
   const templateNameOf = (id: string): string | undefined => (id === 'dsh-signal' ? 'Signal' : undefined)
 
-  const on = pptModeSectionText(modeOf, templateNameOf, { agent: { session: { header: { id: 'live' } } } })
+  const on = pptModeSectionText(modeOf, templateNameOf, () => undefined, { agent: { session: { header: { id: 'live' } } } })
   assert.ok(on.includes('PPT 生成模式'))
   assert.ok(on.includes('Signal'))
 
-  assert.equal(pptModeSectionText(modeOf, templateNameOf, { agent: { session: { header: { id: 'idle' } } } }), '')
-  assert.equal(pptModeSectionText(modeOf, templateNameOf, {}), '', 'no agent → no section')
+  assert.equal(pptModeSectionText(modeOf, templateNameOf, () => undefined, { agent: { session: { header: { id: 'idle' } } } }), '')
+  assert.equal(pptModeSectionText(modeOf, templateNameOf, () => undefined, {}), '', 'no agent → no section')
 })
 
 test('prompt: an on-without-template session gets the free-mode directive', () => {
   const modeOf = (): PptModeState => ({ enabled: true, template: null })
-  const text = pptModeSectionText(modeOf, () => undefined, { agent: { session: { header: { id: 'live' } } } })
+  const text = pptModeSectionText(modeOf, () => undefined, () => undefined, { agent: { session: { header: { id: 'live' } } } })
   assert.ok(text.includes('常规主题'))
   assert.ok(text.includes('未选择模板'))
   assert.ok(!text.includes('模板「'), 'no template directive is injected')
@@ -120,12 +120,14 @@ test('prompt: the store→state adapter carries the colours, so the provider can
     templateOf: () => 'dsh-signal',
     brandOf: () => '#c0392b',
     paletteOf: () => null,
+    styleOf: () => null,
   }
   const state = modeStateFrom(store, 'live')
   assert.equal(state.brand, '#c0392b', 'the brand travels with the state')
   const section = pptModeSectionText(
     sessionId => modeStateFrom(store, sessionId),
     () => 'Signal',
+    () => undefined,
     { agent: { session: { header: { id: 'live' } } } },
   )
   assert.ok(section.includes('## 品牌色'), 'and the section prints the derived block')
@@ -141,6 +143,7 @@ test('prompt: 常规主题 carries the session colours too', () => {
   const section = pptModeSectionText(
     (): PptModeState => ({ enabled: true, template: null, brand: '#c0392b', palette: null }),
     () => undefined,
+    () => undefined,
     { agent: { session: { header: { id: 'live' } } } },
   )
   assert.ok(section.includes('常规主题'), 'the free-mode directive is still the base')
@@ -151,12 +154,14 @@ test('prompt: 常规主题 carries the session colours too', () => {
   const withColourway = pptModeSectionText(
     (): PptModeState => ({ enabled: true, template: null, brand: null, palette: 'ikb' }),
     () => undefined,
+    () => undefined,
     { agent: { session: { header: { id: 'live' } } } },
   )
   assert.ok(withColourway.includes('## 配色：克莱因蓝'), 'a colourway reaches free mode as well')
 
   const plain = pptModeSectionText(
     (): PptModeState => ({ enabled: true, template: null }),
+    () => undefined,
     () => undefined,
     { agent: { session: { header: { id: 'live' } } } },
   )
@@ -171,8 +176,88 @@ test('prompt: no brand colour means no brand section', () => {
   const section = pptModeSectionText(
     (): PptModeState => ({ enabled: true, template: 'dsh-signal', brand: null }),
     () => 'Signal',
+    () => undefined,
     { agent: { session: { header: { id: 'live' } } } },
   )
   assert.ok(section.includes('dsh-signal'))
   assert.ok(!section.includes('品牌色'))
+})
+
+const ANIME_STYLE = {
+  version: 1 as const,
+  order: 1,
+  id: 'anime-cel',
+  name: '二次元赛璐璐',
+  nameEn: 'Anime Cel',
+  description: '干净线稿与两段式阴影的日系赛璐璐插画。',
+  styleDna: ['暖米白纸底占 60–70%', '珊瑚橙是唯一强调色'],
+  platePrompt: 'Japanese cel-shaded anime illustration of {subject}, no text, no letters',
+  negative: 'photorealistic, text',
+  palette: {
+    background: '#F7F1E6',
+    text: '#1E1B18',
+    accent: '#C2411F',
+    surface: '#EFE4D2',
+    secondary: '#5E554C',
+    muted: '#857B70',
+  },
+  recommendedTemplates: ['dsh-soft-editorial'],
+}
+
+test('prompt: an art style prints its DNA, its verbatim plate prompt and its palette', () => {
+  const text = renderPptModeText('dsh-soft-editorial', 'Soft Editorial', {}, ANIME_STYLE)
+  assert.ok(text.includes('## 艺术风格：二次元赛璐璐（Anime Cel）'))
+  assert.ok(text.includes('暖米白纸底占 60–70%'), 'the style DNA travels')
+  assert.ok(text.includes('{subject}'), 'the subject slot stays visible to the model')
+  assert.ok(text.includes('no text, no letters'), 'the no-text rule in the prompt is not paraphrased')
+  assert.ok(text.includes('负向词：photorealistic, text'))
+  assert.ok(text.includes('## 配色：二次元赛璐璐（风格自带）'), 'the style palette is applied when nothing overrides it')
+  assert.equal((text.match(/^ {4}(?:background|text|accent|surface|secondary|muted): "#[0-9a-fA-F]{6}"$/gmu) ?? []).length, 6)
+  assert.ok(text.includes('版式仍按所选模板的骨架排'), 'the layout still comes from the template')
+})
+
+test('prompt: a brand colour or colourway overrides the style palette but not the artwork', () => {
+  const brand = renderPptModeText('dsh-soft-editorial', 'Soft Editorial', { brand: '#1e2bfa' }, ANIME_STYLE)
+  assert.ok(brand.includes('## 艺术风格'), 'the artwork direction survives')
+  assert.ok(brand.includes('## 品牌色'))
+  assert.ok(!brand.includes('（风格自带）'), 'the style palette block loses')
+  assert.equal((brand.match(/^ {4}accent: "/gmu) ?? []).length, 1, 'exactly one theme block')
+
+  const colourway = renderPptModeText('dsh-soft-editorial', 'Soft Editorial', { palette: 'ikb' }, ANIME_STYLE)
+  assert.ok(colourway.includes('## 配色：克莱因蓝'))
+  assert.ok(!colourway.includes('（风格自带）'))
+  assert.ok(colourway.includes('## 艺术风格'))
+})
+
+test('prompt: free mode carries the style too, and an unknown style id degrades to none', () => {
+  const free = renderPptFreeModeText({}, ANIME_STYLE)
+  assert.ok(free.includes('## 艺术风格：二次元赛璐璐'))
+  assert.ok(free.includes('常规主题'))
+
+  const unknown = pptModeSectionText(
+    (): PptModeState => ({ enabled: true, template: 'dsh-signal', style: 'gone' }),
+    () => 'Signal',
+    () => undefined,
+    { agent: { session: { header: { id: 'live' } } } },
+  )
+  assert.ok(!unknown.includes('## 艺术风格'), 'a removed style does not resurrect its prompt')
+  assert.ok(unknown.includes('## PPT 生成模式'))
+})
+
+test('prompt: the store→state adapter carries the art style', () => {
+  const store = {
+    isEnabled: () => true,
+    templateOf: () => 'dsh-signal',
+    brandOf: () => null,
+    paletteOf: () => null,
+    styleOf: () => 'anime-cel',
+  }
+  assert.equal(modeStateFrom(store, 'live').style, 'anime-cel')
+  const section = pptModeSectionText(
+    sessionId => modeStateFrom(store, sessionId),
+    () => 'Signal',
+    id => (id === 'anime-cel' ? ANIME_STYLE : undefined),
+    { agent: { session: { header: { id: 'live' } } } },
+  )
+  assert.ok(section.includes('## 艺术风格：二次元赛璐璐'))
 })

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "order": 5,
+  "id": "blueprint-dark",
+  "name": "蓝图暗色",
+  "nameEn": "Blueprint Dark",
+  "description": "深海军蓝图纸上的青色线稿与等距线框；技术感强，适合架构与工程叙事。",
+  "styleDna": [
+    "画面媒介：工程蓝图与等距线框插画，深海军蓝图纸底，细青色线稿、尺寸标记、网格与剖面线；不要写实照片或厚涂。",
+    "色彩：深蓝底占 70% 以上，青色是唯一强调色，浅青与灰蓝作层级；文字用近白，避免纯白刺眼。",
+    "构图：主体以线框或剖面方式占据画面三分之一到一半，允许局部淡出；留出无网格的深色区域给原生文字。",
+    "光与材质：微弱自发光线条、轻微纸张/晒图纹理、精确的线宽层级；避免霓虹光晕、HUD 装饰和杂乱标注。",
+    "禁止：画面内出现任何文字、字母、数字、logo、水印、尺寸数字；禁止科幻界面、故障艺术和过度发光。"
+  ],
+  "platePrompt": "Technical blueprint illustration of {subject}, dark navy drafting paper, fine cyan line work, isometric wireframe and sectional views, precise line-weight hierarchy, subtle diazo print texture, restrained glow, large clean dark area for typography, no text, no letters, no numbers, no logos, no watermark, no dimension labels",
+  "negative": "photorealistic, neon cyberpunk, sci-fi HUD, glitch art, text, letters, numbers, logo, watermark, dimension labels, cluttered annotations, heavy glow",
+  "palette": {
+    "background": "0E1B2A",
+    "text": "E6F1F5",
+    "accent": "5FD0E8",
+    "surface": "14283C",
+    "secondary": "A9C9D8",
+    "muted": "7D9FB2"
+  },
+  "recommendedTemplates": ["dsh-slate-grid", "dsh-monochrome", "dsh-indigo-study"]
+}

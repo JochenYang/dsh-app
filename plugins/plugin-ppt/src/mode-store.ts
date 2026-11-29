@@ -53,6 +53,16 @@ export interface StoredModeEntry {
    * to a colourway reaches every session instead of only the new ones.
    */
   palette: string | null
+  /**
+   * An art-style id (`styles.ts`'s catalog), when the deck wears an image-first
+   * direction.
+   *
+   * Independent of `template` and the colour source, like `palette`: the style owns
+   * the plate prompt and the palette its artwork implies, while the template owns the
+   * layout skeleton. Stored as an id so a corrected prompt reaches every session
+   * instead of only new ones; an id that no longer exists is ignored by its readers.
+   */
+  style: string | null
   updatedAt: number
 }
 
@@ -136,6 +146,10 @@ export class PptModeStore {
       // named is gone, and keeping a dangling id would make `resolvePalette` fall back
       // silently instead of telling the settings page the choice is gone.
       const palette = typeof entry.palette === 'string' && presetById(entry.palette) !== undefined ? entry.palette : null
+      // A style id is carried as-is: the style catalog is loaded by its own module,
+      // and an id that no longer resolves is treated as "no style" by the prompt and
+      // the render fallback instead of resurrecting a direction that was removed.
+      const style = typeof entry.style === 'string' && entry.style !== '' ? entry.style : null
       // No `enabled` means an entry written before the field existed, which always
       // meant ON. An explicit `false` is a session whose switch is off but whose
       // colours are still remembered.
@@ -143,12 +157,12 @@ export class PptModeStore {
       // `template: null` is the on-without-template state (常规主题), distinct
       // from an absent entry, which is off.
       if (template === null || (typeof template === 'string' && template !== '')) {
-        this.entries.set(sessionId, { template: template === null ? null : template, enabled, brand, palette, updatedAt })
+        this.entries.set(sessionId, { template: template === null ? null : template, enabled, brand, palette, style, updatedAt })
         continue
       }
       // Legacy entry: carry the theme over as the closest template selection.
       if (typeof legacyTheme === 'string' && legacyTheme !== '') {
-        this.entries.set(sessionId, { template: migrateLegacyTheme(legacyTheme), enabled, brand, palette, updatedAt })
+        this.entries.set(sessionId, { template: migrateLegacyTheme(legacyTheme), enabled, brand, palette, style, updatedAt })
         this.migratedCount += 1
       }
     }
@@ -180,26 +194,40 @@ export class PptModeStore {
     return this.entries.get(sessionId)?.palette ?? null
   }
 
+  /** The session's art-style id, or null when no image-first direction was chosen. */
+  styleOf(sessionId: string): string | null {
+    return this.entries.get(sessionId)?.style ?? null
+  }
+
   /**
    * Turn PPT mode on with `template` (`null` = 常规主题). The map updates
    * synchronously so the next prompt assembly sees the change immediately;
    * the disk copy follows asynchronously.
    *
-   * `brand` / `palette` are written only when the caller states them (`undefined`
-   * keeps the existing value): the client's template switcher sends `template` alone,
-   * and clearing a colour as a side effect of picking another layout would lose the
-   * one thing the user typed in. `null` clears explicitly.
+   * `brand` / `palette` / `style` are written only when the caller states them
+   * (`undefined` keeps the existing value): the client's template switcher sends
+   * `template` alone, and clearing a colour or an art direction as a side effect of
+   * picking another layout would lose the one thing the user chose. `null` clears
+   * explicitly.
    */
-  set(sessionId: string, template: string | null, brand?: string | null, palette?: string | null, enabled = true): void {
+  set(
+    sessionId: string,
+    template: string | null,
+    brand?: string | null,
+    palette?: string | null,
+    enabled = true,
+    style?: string | null,
+  ): void {
     const previous = this.entries.get(sessionId)
     this.entries.set(sessionId, {
       template,
       enabled,
       brand: brand === undefined ? previous?.brand ?? null : brand,
       palette: palette === undefined ? previous?.palette ?? null : palette,
+      style: style === undefined ? previous?.style ?? null : style,
       updatedAt: Date.now(),
     })
-    this.log?.info(`ppt mode: ${sessionId} ${enabled ? 'on' : 'off'} (template=${template ?? '常规主题'}, brand=${brand ?? previous?.brand ?? 'none'}, palette=${palette ?? previous?.palette ?? 'none'})`)
+    this.log?.info(`ppt mode: ${sessionId} ${enabled ? 'on' : 'off'} (template=${template ?? '常规主题'}, brand=${brand ?? previous?.brand ?? 'none'}, palette=${palette ?? previous?.palette ?? 'none'}, style=${style ?? previous?.style ?? 'none'})`)
     this.persist()
   }
 
@@ -222,6 +250,7 @@ export class PptModeStore {
       enabled: previous?.enabled ?? false,
       brand,
       palette,
+      style: previous?.style ?? null,
       updatedAt: Date.now(),
     })
     this.log?.info(`ppt colours: ${sessionId} brand=${brand ?? 'none'} palette=${palette ?? 'none'} (mode ${this.isEnabled(sessionId) ? 'on' : 'off'})`)

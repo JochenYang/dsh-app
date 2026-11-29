@@ -197,5 +197,10 @@ test('the skill body names the tools that actually exist', async () => {
   assert.match(SKILL_MARKDOWN, /pptd_write_file/u)
   assert.match(SKILL_MARKDOWN, /pptd_check/u)
   assert.match(SKILL_MARKDOWN, /pptd_render/u)
+  // The optional visual channel names the image plugin's real tools, so a
+  // model that reads the skill does not invent a generation command.
+  assert.match(SKILL_MARKDOWN, /image_status/u)
+  assert.match(SKILL_MARKDOWN, /image_generate/u)
+  assert.match(SKILL_MARKDOWN, /image_inspect/u)
   assert.doesNotMatch(SKILL_MARKDOWN, /\bppt_(?:write|check|render)\b/u)
 })

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "order": 1,
+  "id": "anime-cel",
+  "name": "二次元赛璐璐",
+  "nameEn": "Anime Cel",
+  "description": "干净线稿与两段式阴影的日系赛璐璐插画；暖纸底、墨色文字、珊瑚强调色。",
+  "styleDna": [
+    "画面媒介：日系赛璐璐动画插画，清晰有力的外轮廓线，平涂色块 + 一段硬边阴影 + 一段高光；不要厚涂、不要真实照片质感。",
+    "色彩：暖米白纸底占 60–70%，墨黑用于文字与线稿，珊瑚橙是唯一强调色（标题、关键数字、页码），青灰只作辅助。",
+    "构图：每页一个视觉主体，约占画面三分之一，可以被边缘裁切；留出大块安静负空间给原生文字，主体视线或运动方向朝向文字区。",
+    "光与材质：柔和顶光、干净的硬边投影、轻微纸张颗粒；避免镜头光晕、景深虚化和复杂纹理。",
+    "禁止：画面内出现任何文字、字母、数字、logo、水印、对话气泡；禁止写实人脸与 3D 塑料质感。"
+  ],
+  "platePrompt": "Japanese cel-shaded anime illustration of {subject}, clean confident line art, flat color blocks with one hard-edged shadow and one highlight, warm cream and ink-black palette with a single coral accent, generous quiet negative space, subtle paper grain, cinematic wide 16:9 composition, no text, no letters, no numbers, no logos, no watermark, no speech bubbles",
+  "negative": "photorealistic, 3D render, heavy impasto, text, letters, numbers, logo, watermark, speech bubble, busy background, muddy colors",
+  "palette": {
+    "background": "F7F1E6",
+    "text": "1E1B18",
+    "accent": "C2411F",
+    "surface": "EFE4D2",
+    "secondary": "5E554C",
+    "muted": "776C60"
+  },
+  "recommendedTemplates": ["dsh-soft-editorial", "dsh-broadside", "dsh-blue-professional"]
+}

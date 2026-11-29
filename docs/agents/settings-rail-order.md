@@ -25,6 +25,7 @@ Two rules, and they are the reason this file exists:
 | 13 | Hooks | this suite |
 | 14 | 网络搜索 / Web search | this suite |
 | 15 | upstream row | upstream |
+| 16 | 图像生成 / Image generation | this suite |
 | 19 | 并行子代理 / Swarm | this suite |
 | 20 | upstream row | upstream |
 | 21 | 用量统计 / Usage | this suite |
@@ -43,12 +44,15 @@ vacant.
 ## Why the bands are where they are
 
 Positions are banded by meaning, not by arrival. Upstream owns 0, 10, 15, 20 and the pinned 25; the
-suite's own settings surfaces take 11–14, the swarm row 19, the session-data band 21–23, code graph 24,
-and the two system-level rows 26–27. A new section picks a number inside its band rather than appending.
+suite's own settings surfaces take 11–14, 图像生成 16 (the integration band's next free slot after
+upstream's 15), the swarm row 19, the session-data band 21–23, code graph 24, 维护设置 26, and
+关于 DSH-APP 27 last. A new section picks a number inside its band rather than appending.
 
-维护设置 sits at the end of the suite's rows on purpose: maintenance is the last thing a user looks for,
-and while it lived mid-band among the session-data rows the rail read as data → system → data. A
-third-party row registered at 300 still sorts after every row above.
+维护设置 sits at the end of the data band on purpose: maintenance is the last thing a user looks for,
+and while it lived mid-band among the session-data rows the rail read as data → system → data.
+图像生成 is a capability (one endpoint shared by every task), not a system row, so it lives in the
+integration band; About stays the last thing on the rail, and a third-party row registered at 300
+still sorts after every row above.
 
 ## Adding a section
 

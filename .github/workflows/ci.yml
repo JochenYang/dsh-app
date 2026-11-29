@@ -62,6 +62,11 @@ jobs:
       # it belongs in this fast gate rather than in the smoke job.
       - name: Plugin graph (static)
         run: npm run check:graph
+      # Raw controls in a plugin's client surface are the class the primitives
+      # rule closes. The baseline is a ratchet: the occurrences that predate the
+      # rule are listed, and only a NEW one fails this gate.
+      - name: Plugin UI primitives (ratchet)
+        run: npm run check:primitives
       # Root suites cover the shell updater chain and the kernel manager. They
       # require dist/ (npm test builds first).
       #

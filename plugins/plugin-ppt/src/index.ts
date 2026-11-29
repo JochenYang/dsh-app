@@ -31,6 +31,11 @@
  * The skill half installs the `dsh-ppt` SKILL.md under the harness home
  * (see skill.ts).
  *
+ * Image generation is a SEPARATE capability owned by `plugin-image`: the
+ * presentation skill calls `image_generate` / `image_inspect` for text-free
+ * background plates, but this plugin holds no image configuration and no image
+ * tools. The deck's words always stay native PPTD text.
+ *
  * @module @dsh-app/plugin-ppt
  */
 
@@ -82,6 +87,7 @@ import {
   templatePptdTheme,
 } from './templates.ts'
 import { resolvePalette } from './palette.ts'
+import { allStyles, styleById, styleByIdSync } from './styles.ts'
 import { resolveInWorkspace, workspaceRootOf } from './workspace.ts'
 
 export const name = 'plugin-ppt'
@@ -484,9 +490,10 @@ function registerPptTools(ctx: Context, modeStore: PptModeStore): () => void {
         const manifest = await resolvePptdEntry(entry)
         const loaded = await loadPptdProject(manifest)
         // Theme fallback, in the order the prompt states: the session's COLOURS (a
-        // brand colour or a colourway) outrank the template's own palette, which
-        // outranks the paper default. Documents with their own theme keep it either
-        // way — an author who wrote colours made a decision.
+        // brand colour or a colourway) outrank the active art style's palette, which
+        // outranks the template's own, which outranks the paper default. Documents
+        // with their own theme keep it either way — an author who wrote colours made
+        // a decision.
         //
         // Why the model is not the only carrier: the prompt hands it a finished
         // `theme.colors` block, but a model that forgets the block used to land the
@@ -497,7 +504,13 @@ function registerPptTools(ctx: Context, modeStore: PptModeStore): () => void {
         const scope = typeof sessionId === 'string' && sessionId !== '' ? sessionId : ''
         const templateId = scope === '' ? null : modeStore.templateOf(scope)
         const templateEntry = templateId === null ? undefined : await templateById(templateId)
-        const colours = resolvePalette({ brand: scope === '' ? null : modeStore.brandOf(scope), palette: scope === '' ? null : modeStore.paletteOf(scope) })
+        const styleId = scope === '' ? null : modeStore.styleOf(scope)
+        const style = styleId === null ? undefined : await styleById(styleId)
+        const colours = resolvePalette({
+          brand: scope === '' ? null : modeStore.brandOf(scope),
+          palette: scope === '' ? null : modeStore.paletteOf(scope),
+          style: style?.palette ?? null,
+        })
         const fallbackTheme = colours.palette !== undefined
           ? palettePptdTheme(colours.palette, templateEntry?.meta.fonts)
           : templateEntry === undefined ? PAPER_THEME : templatePptdTheme(templateEntry.meta)
@@ -587,6 +600,11 @@ export function apply(ctx: Context): void {
     }, (cause: unknown) => {
       log.warn(`template catalog prewarm failed: ${messageOf(cause)}`)
     })
+    // The style catalog is the prompt's second synchronous read: prewarm it so a
+    // persisted style id resolves on the first assembly after a restart.
+    void allStyles().then(() => undefined, (cause: unknown) => {
+      log.warn(`art-style catalog prewarm failed: ${messageOf(cause)}`)
+    })
     return () => undefined
   }, 'plugin-ppt: template catalog prewarm')
 
@@ -607,6 +625,7 @@ export function apply(ctx: Context): void {
     text: (context) => pptModeSectionText(
       sessionId => modeStateFrom(modeStore, sessionId),
       id => templateNames.get(id),
+      id => styleByIdSync(id),
       context,
     ),
   }), 'plugin-ppt: ppt-mode prompt section')

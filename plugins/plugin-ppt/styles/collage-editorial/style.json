@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "order": 4,
+  "id": "collage-editorial",
+  "name": "编辑拼贴",
+  "nameEn": "Editorial Collage",
+  "description": "撕纸、半调网点与孔版错位的编辑拼贴；朱红与钴蓝色块，观点感强。",
+  "styleDna": [
+    "画面媒介：纸张拼贴与孔版印刷（risograph）质感，撕边、半调网点、轻微套色错位、剪贴阴影；不要照片蒙版或 3D 渲染。",
+    "色彩：暖白纸底占 60–70%，墨黑文字，朱红与钴蓝作为两块高饱和色块，米色与灰褐作过渡；避免渐变和霓虹。",
+    "构图：不对称网格，主体由 2–4 块剪贴碎片构成，允许越界与重叠；保留一块完整纸面给原生文字，文字不压网点密集区。",
+    "材质：可见纸纤维、印刷颗粒、胶带或订书钉的少量痕迹；避免干净矢量图形和塑料光泽。",
+    "禁止：画面内出现任何文字、字母、数字、logo、水印、报纸标题；禁止写实照片拼贴和过度做旧。"
+  ],
+  "platePrompt": "Editorial paper collage of {subject}, torn magazine scraps, halftone dots, risograph misregistration, bold vermilion and cobalt blue blocks on warm white paper, layered cut-paper shadows, visible paper fibers, asymmetric composition with one clean paper area for typography, no text, no letters, no numbers, no logos, no watermark, no newspaper headlines",
+  "negative": "photorealistic, 3D render, clean vector, glossy plastic, text, letters, numbers, logo, watermark, newspaper headline, heavy grunge, neon",
+  "palette": {
+    "background": "F4EFE6",
+    "text": "191714",
+    "accent": "B23A2C",
+    "surface": "E7DCCB",
+    "secondary": "3B4C6B",
+    "muted": "74695B"
+  },
+  "recommendedTemplates": ["dsh-editorial-forest", "dsh-broadside", "dsh-plum-review"]
+}

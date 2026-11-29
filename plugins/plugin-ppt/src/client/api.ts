@@ -63,21 +63,24 @@ export interface ModeValue {
   readonly brand?: string | null
   /** Colourway id from the catalog's `palettes`, or null. */
   readonly palette?: string | null
+  /** Art-style id from the catalog's `styles`, or null. */
+  readonly style?: string | null
   readonly updatedAt: number | null
 }
 
 /**
  * POST /mode body: turn the mode on with a template (or none), or off.
  *
- * `brand` / `palette` are OPTIONAL on purpose: the template switcher sends
- * `template` alone and the host keeps whatever colour the session already had.
- * Sending `null` clears explicitly.
+ * `brand` / `palette` / `style` are OPTIONAL on purpose: the template switcher sends
+ * `template` alone and the host keeps whatever colour or direction the session
+ * already had. Sending `null` clears explicitly.
  */
 export interface ModeUpdate {
   readonly enabled: boolean
   readonly template: string | null
   readonly brand?: string | null
   readonly palette?: string | null
+  readonly style?: string | null
 }
 
 /**
@@ -96,6 +99,24 @@ export interface PalettePresetView {
   readonly colors: Readonly<Record<string, string>>
   /** Accent against background. Below 3 means the accent is a block, not an ink. */
   readonly accentOnBackground: number
+}
+
+/**
+ * One art direction as the picker needs it (host `ArtStyleView` row).
+ *
+ * The plate prompt deliberately stays on the host: the picker only needs the name,
+ * the description and the palette the chip renders. The model receives the prompt
+ * through the system-prompt section, not through this panel.
+ */
+export interface ArtStyleView {
+  readonly id: string
+  readonly name: string
+  readonly nameEn: string
+  readonly description: string
+  readonly palette: Readonly<Record<string, string>>
+  readonly recommendedTemplates: readonly string[]
+  /** Style specimen as a data URL; absent when the asset is unavailable. */
+  readonly cover?: string
 }
 
 /** The PPT-mode API face. */
@@ -124,8 +145,16 @@ export const pptModeApi = {
     return request<{ active: OfficeActive | null }>(`${ROUTE_PREFIX}/office-active`)
       .then(value => value.active)
   },
-  templates(options?: { covers?: boolean }): Promise<{ templates: readonly TemplateView[], palettes: readonly PalettePresetView[] }> {
+  templates(options?: { covers?: boolean }): Promise<{
+    templates: readonly TemplateView[]
+    palettes: readonly PalettePresetView[]
+    styles: readonly ArtStyleView[]
+  }> {
     const covers = options?.covers === false ? '?covers=0' : ''
-    return request<{ templates: readonly TemplateView[], palettes: readonly PalettePresetView[] }>(`${ROUTE_PREFIX}/templates${covers}`)
+    return request<{
+      templates: readonly TemplateView[]
+      palettes: readonly PalettePresetView[]
+      styles: readonly ArtStyleView[]
+    }>(`${ROUTE_PREFIX}/templates${covers}`)
   },
 }

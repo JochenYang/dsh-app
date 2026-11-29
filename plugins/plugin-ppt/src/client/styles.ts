@@ -328,6 +328,66 @@ const cssText = `
   font-size: 11px;
   background: var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-layer-1));
 }
+
+/* Section labels inside the grid: the art styles and the layout templates are two
+   kinds of choice, and a user who sees one flat wall of cards cannot tell which is
+   which. The label spans the grid so it reads as a group header, not a card. */
+.dshPptGroupLabel {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.dshPptGroupLabel:not(:first-child) {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dsw-alias-border-l1, var(--dsw-alias-border-l2));
+}
+
+/* The style card's own tag, distinct from the selected/active badge in the corner:
+   it says what KIND of card this is even before a click. */
+.dshPptStyleTag {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+  padding: 1px 6px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 10px;
+  line-height: 15px;
+}
+
+/* The cover is a specimen, not a deck page; a slightly stronger frame separates it
+   from the layout thumbnails at a glance. */
+.dshPptStyleCard .dshPptCardCover {
+  border-color: var(--dsw-alias-border-l3, var(--dsw-alias-border-l2));
+}
+
+.dshPptStyleCoverFallback {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px;
+}
+
+.dshPptStyleFallbackName {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.dshPptStyleFallbackBar {
+  width: 48px;
+  height: 6px;
+  border-radius: 999px;
+}
 .dshPptPanelStatus {
   grid-column: 1 / -1;
   color: var(--dsw-alias-label-tertiary);
@@ -360,6 +420,20 @@ const cssText = `
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   font-weight: 600;
+}
+
+/* The art-style row sits above the colour row: it is the second half of the
+   "what will this deck look like" decision, while the colour row refines the
+   text palette the style brought with it. */
+.dshPptStyles {
+  padding-bottom: 6px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
+.dshPptStyleHint {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 .dshPptColourChips {

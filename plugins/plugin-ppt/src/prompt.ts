@@ -22,6 +22,7 @@
  */
 
 import { resolvePalette, themeColorsYaml, type ResolvedPalette } from './palette.ts'
+import type { ArtStyle } from './styles.ts'
 
 /** Structural slice of the assembly context (keeps this module dep-free). */
 export interface PromptAssemblyAgent {
@@ -62,6 +63,8 @@ export interface PptModeState {
   readonly brand?: string | null
   /** A curated colourway id (`PALETTE_PRESETS`), when one was chosen. */
   readonly palette?: string | null
+  /** An art-style id (`styles.ts`), when the deck wears an image-first direction. */
+  readonly style?: string | null
 }
 
 /** The store face {@link modeStateFrom} reads; structural so tests need no store. */
@@ -70,6 +73,7 @@ export interface ModeStateSource {
   templateOf(sessionId: string): string | null
   brandOf(sessionId: string): string | null
   paletteOf(sessionId: string): string | null
+  styleOf(sessionId: string): string | null
 }
 
 /**
@@ -89,6 +93,7 @@ export function modeStateFrom(store: ModeStateSource, sessionId: string): PptMod
     template: store.templateOf(sessionId),
     brand: store.brandOf(sessionId),
     palette: store.paletteOf(sessionId),
+    style: store.styleOf(sessionId),
   }
 }
 
@@ -110,7 +115,10 @@ export function modeStateFrom(store: ModeStateSource, sessionId: string): PptMod
  *   with a brand colour and no template received the paper default and the model had
  *   to read the colours back out of the tool result.
  */
-export function renderPptFreeModeText(colours: { readonly brand?: string | null, readonly palette?: string | null } = {}): string {
+export function renderPptFreeModeText(
+  colours: { readonly brand?: string | null, readonly palette?: string | null } = {},
+  style?: ArtStyle | null,
+): string {
   const lines = [
     '## PPT 生成模式（本会话已启用，常规主题）',
     '',
@@ -119,9 +127,13 @@ export function renderPptFreeModeText(colours: { readonly brand?: string | null,
     '任何演示文稿产出必须按序执行：pptd_write_file 建立 PPTD 工程 → pptd_check 校验并按 文件/页/元素 ID 逐条修复 → pptd_render 产出 .pptx；status: exported 才算交付。禁止虚构数据，禁止用整页截图或图片代替文字。',
     '质量门禁与模板模式完全一致：textCapacity 上限、封面单主信息、颜色合法性与图表写法都必须遵守。',
   ]
+  if (style !== undefined && style !== null) lines.push('', ...renderStyleText(style))
   // Same rule as the template branch: the colour block lands last, beside the theme
   // sentence it overrides, and nothing is printed when the session has no colour.
-  const colourLines = renderColourText(resolvePalette(colours))
+  const colourLines = renderColourText(
+    resolvePalette({ ...colours, style: style?.palette ?? null }),
+    style?.name,
+  )
   if (colourLines.length > 0) lines.push('', ...colourLines)
   return lines.join('\n')
 }
@@ -139,9 +151,10 @@ export function renderPptFreeModeText(colours: { readonly brand?: string | null,
  * trusting it.
  *
  * @param resolved - the session's resolved colour source.
+ * @param styleName - the active art style's name, when `resolved.source` is `style`.
  * @returns the directive lines, or an empty array when the template's own colours stand.
  */
-export function renderColourText(resolved: ResolvedPalette): string[] {
+export function renderColourText(resolved: ResolvedPalette, styleName?: string): string[] {
   if (resolved.palette === undefined) return []
   const block = ['```yaml', '  colors:', ...themeColorsYaml(resolved.palette), '```', '']
   if (resolved.source === 'brand' && resolved.report !== undefined) {
@@ -154,6 +167,16 @@ export function renderColourText(resolved: ResolvedPalette): string[] {
       ...block,
       `实测对比度：正文 ${String(report.textOnBackground)}:1、accent ${String(report.accentOnBackground)}:1、secondary ${String(report.secondaryOnBackground)}:1、muted ${String(report.mutedOnBackground)}:1（阈值 7 / 3 / 4.5 / 4.5）。`,
       '模板仍然决定版式骨架与字体，品牌色只替换颜色；页面里不要出现除这套配色以外的色值。',
+    ]
+  }
+  if (resolved.source === 'style') {
+    return [
+      `## 配色：${styleName ?? '艺术风格'}（风格自带）`,
+      '',
+      '本会话选择的艺术风格自带一套配色，**把这六行原样写进清单的 `theme.colors`**，版式仍按所选模板的骨架排：',
+      '',
+      ...block,
+      '页面里不要出现除这套配色以外的色值；净板的画风仍按上面的艺术风格段落执行。',
     ]
   }
   const preset = resolved.preset
@@ -173,13 +196,51 @@ export function renderColourText(resolved: ResolvedPalette): string[] {
 }
 
 /**
+ * The art-direction block: the one thing that makes an image-first style reach
+ * the model instead of living only in the picker.
+ *
+ * The plate prompt is printed verbatim, including its `{subject}` slot, because the
+ * model must compose the page's subject INTO a fixed art direction rather than invent
+ * a new one per page. The "no text" rule is repeated here even though the prompt
+ * carries it: it is the failure that costs a whole deck (text baked into a plate
+ * cannot be edited), and one line of defence is not enough.
+ *
+ * @param style - the active style.
+ * @returns the directive lines.
+ */
+export function renderStyleText(style: ArtStyle): string[] {
+  return [
+    `## 艺术风格：${style.name}（${style.nameEn}）`,
+    '',
+    style.description,
+    '',
+    '风格 DNA：',
+    ...style.styleDna.map(line => `- ${line}`),
+    '',
+    '净板提示词（每页生图以此为基础，把 `{subject}` 换成本页主体；保留画风、配色与“无字”约束，不要改写风格段）：',
+    '```text',
+    style.platePrompt,
+    '```',
+    ...(style.negative === undefined ? [] : ['', `负向词：${style.negative}`]),
+    '',
+    '风格只作用于整页净板；标题、正文、数字、图表仍用 PPTD 原生元素。净板必须无文字，文字不得压住主体（先用 image_inspect 取得背景、调色板与安全区）。若本会话另有品牌色或配色段落，文字配色以那段为准，净板画风不变。仅当 image_status 报 configured: true 时执行净板生成；未配置生图时不要生成净板，风格自带配色仍作为文字配色来源，版面按模板/自由模式。',
+  ]
+}
+
+/**
  * The injected directive for one active template, in Chinese (the product's
  * user-facing language, matching the skill text).
+ *
+ * @param templateId - the chosen template id.
+ * @param templateName - its display name.
+ * @param colours - the session's brand / colourway choice.
+ * @param style - the active art style, when one was chosen.
  */
 export function renderPptModeText(
   templateId: string,
   templateName: string,
   colours: { readonly brand?: string | null, readonly palette?: string | null } = {},
+  style?: ArtStyle | null,
 ): string {
   const lines = [
     '## PPT 生成模式（本会话已启用）',
@@ -189,11 +250,13 @@ export function renderPptModeText(
     '任何演示文稿产出必须按序执行：pptd_write_file 建立 PPTD 工程（清单顶层必须写 theme 字段：当前模板的调色板写入 theme.colors、字体写入 theme.textStyles，元素以 $名称 引用）→ pptd_check 校验并按 文件/页/元素 ID 逐条修复 → pptd_render 产出 .pptx 并把工程目录与输出路径告知用户；status: exported 才算交付，渲染报 needs_revision 时继续修复而不是反复导出。禁止用整页截图或图片代替文字。',
     '每个文本区的 textCapacity 是最大建议字符数：超限先改写、扩大区域或拆页，不要靠缩小字号塞入。封面只保留一条主信息（不超过 3 个文本元素），表格单元格放短句，颜色只写 #RRGGBB 或 theme.colors 的 $引用。',
   ]
-  // The colour block comes LAST so it lands beside the theme instruction it overrides.
-  const resolved = resolvePalette(colours)
-  const colourLines = renderColourText(resolved)
+  // Style first, then colour: the colour block has the final say over hex values, while
+  // the style block keeps the artwork direction regardless of which palette wins.
+  if (style !== undefined && style !== null) lines.push('', ...renderStyleText(style))
+  const resolved = resolvePalette({ ...colours, style: style?.palette ?? null })
+  const colourLines = renderColourText(resolved, style?.name)
   if (colourLines.length > 0) lines.push('', ...colourLines)
-  else if (resolved.source === 'brand' || resolved.source === 'preset') {
+  else if (resolved.source === 'brand' || resolved.source === 'preset' || resolved.source === 'style') {
     // Unreachable through `resolvePalette`, stated so a future edit that adds a source
     // without a palette cannot silently produce a deck with no colour instruction.
     lines.push('', '## 配色：无法解析', '本会话记录了一个配色选择，但无法解析成具体色值；按模板自带的调色板执行，并在回复里说明这一点。')
@@ -206,18 +269,30 @@ export function renderPptModeText(
  * directive, or an empty string (dropped by the renderer) when the session
  * has PPT mode off or the assembly has no agent. An on-without-template
  * session gets the free-mode directive instead of the template one.
+ *
+ * @param modeOf - one session's mode state.
+ * @param templateNameOf - template id → display name, from the prewarmed catalog.
+ * @param styleOf - style id → the validated style, from the prewarmed catalog.
+ * @param context - the assembly context.
  */
 export function pptModeSectionText(
   modeOf: (sessionId: string) => PptModeState,
   templateNameOf: (templateId: string) => string | undefined,
+  styleOf: (styleId: string) => ArtStyle | undefined,
   context: { agent?: PromptAssemblyAgent },
 ): string {
   const sessionId = context.agent?.session?.header?.id
   if (typeof sessionId !== 'string' || sessionId === '') return ''
   const mode = modeOf(sessionId)
   if (!mode.enabled) return ''
+  const style = mode.style === null || mode.style === undefined ? undefined : styleOf(mode.style)
   if (mode.template === null) {
-    return renderPptFreeModeText({ brand: mode.brand ?? null, palette: mode.palette ?? null })
+    return renderPptFreeModeText({ brand: mode.brand ?? null, palette: mode.palette ?? null }, style)
   }
-  return renderPptModeText(mode.template, templateNameOf(mode.template) ?? mode.template, { brand: mode.brand ?? null, palette: mode.palette ?? null })
+  return renderPptModeText(
+    mode.template,
+    templateNameOf(mode.template) ?? mode.template,
+    { brand: mode.brand ?? null, palette: mode.palette ?? null },
+    style,
+  )
 }
