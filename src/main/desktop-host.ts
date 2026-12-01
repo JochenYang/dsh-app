@@ -167,7 +167,20 @@ const RESPONSE_PIPE_FD = 4
 const PIPE_CHUNK_BYTES = 64 * 1024
 
 /** How much child stderr to keep for a failure message. */
-const MAX_STDERR_TAIL = 4_000
+export const MAX_STDERR_TAIL = 4_000
+
+/**
+ * Longest single line this side will assemble from a child's output.
+ *
+ * A child can print a line that never ends — a plugin dumping a whole document
+ * on one line — and until the newline arrives every byte of it sits in this
+ * process, so the shell's memory would follow whatever the child prints instead
+ * of the log's own cap. Past this length the head is forwarded as a line of its
+ * own and the rest starts the next one: the bytes still reach the log, in
+ * order, and each line is capped there by `redact`. 64 KiB is far above any
+ * diagnostic line and small enough to never matter.
+ */
+export const MAX_PENDING_LINE_CHARS = 64 * 1024
 
 const FRAME_MAGIC = 0x44534833
 const FRAME_HEADER_BYTES = 13
@@ -1127,6 +1140,47 @@ async function withDeadline<T>(work: Promise<T>, milliseconds: number, message: 
 }
 
 /**
+ * One incremental line split of child output: the complete lines a chunk
+ * finished, and the unterminated remainder the next chunk continues.
+ *
+ * `\n` and `\r\n` both end a line. A remainder longer than
+ * {@link MAX_PENDING_LINE_CHARS} is cut into forwarded lines of that length, so
+ * a line the child never ends cannot grow this process's memory (see the
+ * constant).
+ *
+ * @param pending - the remainder the previous chunk left.
+ * @param chunk - one decoded chunk of stdout or stderr.
+ * @returns the lines to forward, in order, and the remainder to carry.
+ */
+export function childOutputLines(pending: string, chunk: string): { lines: string[]; rest: string } {
+  const parts = `${pending}${chunk}`.split(/\r?\n/u)
+  let rest = parts.pop() ?? ''
+  while (rest.length > MAX_PENDING_LINE_CHARS) {
+    parts.push(rest.slice(0, MAX_PENDING_LINE_CHARS))
+    rest = rest.slice(MAX_PENDING_LINE_CHARS)
+  }
+  return { lines: parts, rest }
+}
+
+/**
+ * The child's stderr tail with one more line, still at most
+ * {@link MAX_STDERR_TAIL} characters.
+ *
+ * The line is capped BEFORE it is joined. `slice(-MAX_STDERR_TAIL)` returns a
+ * view into the string it sliced, so a tail taken from a longer line would keep
+ * that line's whole buffer alive for as long as this child instance lives — the
+ * failure card reads only these characters, and nothing else should be held.
+ *
+ * @param tail - the current tail.
+ * @param line - one complete stderr line.
+ * @returns the last `MAX_STDERR_TAIL` characters of `tail` + `line` + newline.
+ */
+export function stderrTailAfter(tail: string, line: string): string {
+  const kept = line.length > MAX_STDERR_TAIL ? line.slice(0, MAX_STDERR_TAIL) : line
+  return `${tail}${kept}\n`.slice(-MAX_STDERR_TAIL)
+}
+
+/**
  * One dsh desktop host process.
  *
  * An instance is single-use: `start()` spawns, `fetch()` serves, `stop()`
@@ -1309,11 +1363,10 @@ export class DshHost implements DshAppTarget {
     const lineBuffers = new Map<NodeJS.ReadableStream, string>()
     const forward = (stream: NodeJS.ReadableStream) => (chunk: string) => {
       if (!live()) return
-      const pending = `${lineBuffers.get(stream) ?? ''}${chunk}`
-      const parts = pending.split(/\r?\n/)
-      lineBuffers.set(stream, parts.pop() ?? '')
-      for (const line of parts) {
-        if (stream === child.stderr) this.stderrTail = `${this.stderrTail}${line}\n`.slice(-MAX_STDERR_TAIL)
+      const { lines, rest } = childOutputLines(lineBuffers.get(stream) ?? '', chunk)
+      lineBuffers.set(stream, rest)
+      for (const line of lines) {
+        if (stream === child.stderr) this.stderrTail = stderrTailAfter(this.stderrTail, line)
         this.options.onLog?.(line)
       }
     }
