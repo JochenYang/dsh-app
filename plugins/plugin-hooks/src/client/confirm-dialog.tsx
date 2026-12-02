@@ -1,12 +1,17 @@
 /**
- * Self-contained confirmation modal — React port of the shell's in-frame
- * dialog idiom (src/main/in-frame-dialog.ts). Uses dshHk- styles defined in
- * styles.ts. Esc/mask = cancel, Enter on focused confirm = confirm.
+ * The section's confirmation: a write asks first, and the dialog that asks is
+ * the host's own — `Modal` + `Button` from `@deepseek-ai/dsh-client-ui-primitives`
+ * carry the mask, blur, elevation, Escape and mask-click dismissal, the modal
+ * layer and the return of focus (plugins/AGENTS.md §6). The initial focus is
+ * the CANCEL button through the primitive's `data-modal-autofocus` seat, so
+ * Enter on a dialog opened from the keyboard never confirms by itself. While a
+ * request is in flight both footer buttons are disabled; the primitive's
+ * initial focus ran on open, so the next Tab lands on the header's close
+ * button — also a cancel.
  * @module @dsh-app/plugin-hooks/client/confirm-dialog
  */
-import { useEffect } from 'react'
 import type { ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 
 export interface ConfirmDialogProps {
   open: boolean
@@ -22,24 +27,25 @@ export interface ConfirmDialogProps {
 export function ConfirmDialog({
   open, title, message, confirmLabel, cancelLabel, busy = false, onConfirm, onClose,
 }: ConfirmDialogProps): ReactNode {
-  useEffect(() => {
-    if (!open) return
-    const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') onClose() }
-    document.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('keydown', onKey) }
-  }, [open, onClose])
-  if (!open) return null
-  return createPortal(
-    <div className="dshHk-mask" role="presentation" onClick={onClose}>
-      <div className="dshHk-dialogCard" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => { e.stopPropagation() }}>
-        <div className="dshHk-dialogTitle">{title}</div>
-        <div className="dshHk-dialogMessage">{message}</div>
-        <div className="dshHk-dialogActions">
-          <button type="button" className="dshHk-button" disabled={busy} onClick={onClose}>{cancelLabel}</button>
-          <button type="button" className="dshHk-button dshHk-buttonPrimary" disabled={busy} autoFocus onClick={onConfirm}>{confirmLabel}</button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={title}
+      tone="warning"
+      closeLabel={cancelLabel}
+      footer={(
+        <>
+          <Button variant="outline" disabled={busy} data-modal-autofocus={busy ? undefined : ''} onClick={onClose}>
+            {cancelLabel}
+          </Button>
+          <Button variant="primary" disabled={busy} onClick={onConfirm}>
+            {confirmLabel}
+          </Button>
+        </>
+      )}
+    >
+      <p className="dshHk-dialogMessage">{message}</p>
+    </Modal>
   )
 }

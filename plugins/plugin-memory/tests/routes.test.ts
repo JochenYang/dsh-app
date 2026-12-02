@@ -111,6 +111,32 @@ test('POST /curate runs the hook for the project the page names', async () => {
   void dispose()
 })
 
+test('a body that is not valid JSON answers a fixed code and never echoes the input', async () => {
+  // V8's parser message quotes a slice of the input; the answer carries the
+  // fixed `invalid-json` detail instead, so nothing typed into the page can
+  // come back inside an error line.
+  const routes: RegisteredRoute[] = []
+  const root = scratchRoot('dshm-routes-invalid-json-')
+  const dispose = registerMemoryRoutes({
+    register: (route: RegisteredRoute) => {
+      routes.push(route)
+      return () => Promise.resolve()
+    },
+  } as never, root)
+  const route = routes.find(entry => entry.path === `${ROUTE_PREFIX}/config`)
+  assert.ok(route !== undefined)
+  const response = await route.fetch(new Request(`https://localhost${route.path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{"enabled":sk-do-not-echo}',
+  }))
+  assert.equal(response.status, 400)
+  const text = await response.text()
+  assert.equal(text.includes('sk-do-not-echo'), false)
+  assert.equal(text.includes('invalid-json'), true)
+  void dispose()
+})
+
 test('POST /curate without the maintenance half answers a coded unavailable', async () => {
   const routes: RegisteredRoute[] = []
   const root = scratchRoot('dshm-routes-curate-off-')

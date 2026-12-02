@@ -46,12 +46,8 @@ const cssText = `
 .dshHk-formActions { display:flex; gap:8px; flex-wrap:wrap; }
 .dshHk-empty { padding:18px 12px; border:1px dashed var(--dsw-alias-border-l2); border-radius:10px; color:var(--dsw-alias-label-secondary); font-size:12.5px; line-height:20px; text-align:center; }
 .dshHk-path { margin:0; color:var(--dsw-alias-label-tertiary); font-size:11px; word-break:break-all; }
-/* Confirmation dialog (self-contained, mirrors the shell's in-frame-dialog idiom). */
-.dshHk-mask { position:fixed; inset:0; z-index:2147483646; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.35); font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
-.dshHk-dialogCard { position:relative; width:340px; max-width:calc(100vw - 48px); background:var(--dsw-alias-bg-layer-1,#fff); border:1px solid var(--dsw-alias-border-l1,rgba(15,23,42,0.06)); border-radius:12px; padding:20px; box-shadow:0 12px 40px rgba(0,0,0,.28); }
-.dshHk-dialogTitle { font-size:15px; font-weight:600; color:var(--dsw-alias-label-primary,#0f172a); margin-bottom:6px; }
-.dshHk-dialogMessage { font-size:13px; color:var(--dsw-alias-label-secondary,#475569); line-height:1.6; }
-.dshHk-dialogActions { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+/* Confirmation dialog body; the frame itself is the host's Modal primitive. */
+.dshHk-dialogMessage { margin:0; font-size:13px; color:var(--dsw-alias-label-secondary,#475569); line-height:1.6; }
 `
 export function adoptStyles(): void {
   if (document.getElementById(STYLE_ID) !== null) return

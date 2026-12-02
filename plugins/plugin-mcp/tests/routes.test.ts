@@ -308,6 +308,20 @@ describe('route behavior', () => {
     assert.equal(body.error?.host?.code, 'route.invalidBody')
   })
 
+  it('does not echo the parser text for a body that is not valid JSON', async () => {
+    // V8's message quotes a slice of the input, and a server's env/headers carry
+    // literal credentials: the answer names the fixed code, never the input.
+    const route = harnessed.routes.find(candidate => candidate.path === `${ROUTE_PREFIX}/server/create`)
+    const response = await route!.fetch(new Request(`dsh-app://app${ROUTE_PREFIX}/server/create`, {
+      method: 'POST',
+      body: '{"serverName":sk-do-not-echo}',
+    }))
+    assert.equal(response.status, 400)
+    const text = await response.text()
+    assert.equal(text.includes('sk-do-not-echo'), false)
+    assert.equal(text.includes('invalid-json'), true)
+  })
+
   it('answers 413 when the body exceeds the route cap', async () => {
     const route = harnessed.routes.find(candidate => candidate.path === `${ROUTE_PREFIX}/server/create`)
     const response = await route!.fetch(new Request(`dsh-app://app${ROUTE_PREFIX}/server/create`, {

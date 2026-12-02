@@ -7,9 +7,16 @@
  */
 
 import { strict as assert } from 'node:assert'
+import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { zh } from '../src/client/locales.ts'
 import { HostError, hostMessage, noticeText, wireNotice } from '../src/client/messages.ts'
+
+/** A module of the client half, as text. */
+function source(relative: string): string {
+  return readFileSync(fileURLToPath(new URL(`../src/client/${relative}`, import.meta.url)), 'utf8')
+}
 
 /**
  * The page's `t` seat, reduced to the zh dictionary with `{name}`
@@ -95,5 +102,25 @@ describe('wireNotice', () => {
     assert.equal(noticeText(wireNotice(new HostError(undefined, 'HTTP 500')), t), 'HTTP 500')
     const unknown = wireNotice(new HostError({ code: 'future.code', text: 'HTTP 403' }, 'HTTP 403'))
     assert.equal(noticeText(unknown, t), 'HTTP 403')
+  })
+})
+
+describe('the confirmation dialog', () => {
+  const dialog = source('confirm-dialog.tsx')
+  const styles = source('styles.ts')
+
+  it('composes the host primitives instead of redrawing them', () => {
+    // plugins/AGENTS.md §6: the mask, blur, elevation, close affordance, focus
+    // handling, Escape and the modal layer are the primitive's. A hand-rolled
+    // frame gets the tokens right and the composition wrong, and its autoFocus
+    // on the destructive button let Enter confirm a dialog opened from the keyboard.
+    assert.match(dialog, /import \{ Button, Modal \} from '@deepseek-ai\/dsh-client-ui-primitives'/u)
+    assert.match(dialog, /<Modal\b/u)
+    assert.match(dialog, /<Button\b/u)
+    assert.match(dialog, /data-modal-autofocus/u, 'the initial focus is the CANCEL button')
+    assert.doesNotMatch(dialog, /createPortal/u)
+    assert.doesNotMatch(dialog, /aria-modal/u)
+    assert.doesNotMatch(dialog, /\bautoFocus\b/u)
+    assert.doesNotMatch(styles, /\.dshHk-(mask|dialogCard|dialogTitle|dialogActions)\b/u, 'the stylesheet carries no frame rules')
   })
 })

@@ -277,7 +277,14 @@ async function readJsonBody(request: Request): Promise<Record<string, unknown>> 
   if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw new Error('payload-too-large')
   const text = await request.text()
   if (Buffer.byteLength(text, 'utf8') > MAX_BODY_BYTES) throw new Error('payload-too-large')
-  const parsed: unknown = JSON.parse(text)
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    // The parser's message quotes the offending input, which can carry a
+    // literal credential — a fixed code, never the rethrown SyntaxError.
+    throw new Error('invalid-json')
+  }
   return typeof parsed === 'object' && parsed !== null ? parsed as Record<string, unknown> : {}
 }
 

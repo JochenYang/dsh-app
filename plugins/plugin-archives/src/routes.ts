@@ -536,8 +536,10 @@ async function readJsonBody(request: Request): Promise<unknown> {
   if (Buffer.byteLength(text, 'utf8') > MAX_BODY_BYTES) throw new Error('body too large')
   try {
     return JSON.parse(text)
-  } catch (error) {
-    throw error instanceof Error ? error : new Error('unparsable body')
+  } catch {
+    // The parser's message quotes the offending input, which can carry a
+    // literal credential — a fixed code, never the rethrown SyntaxError.
+    throw new Error('invalid-json')
   }
 }
 

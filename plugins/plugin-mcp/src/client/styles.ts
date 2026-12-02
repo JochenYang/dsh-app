@@ -306,45 +306,13 @@ const cssText = `
   font-size: 11px;
   word-break: break-all;
 }
-/* Confirmation modal — the React port of the shell's in-frame dialog idiom
- * (src/main/in-frame-dialog.ts): same mask, 340px card, radius/shadow, and
- * alias-token palette with the shell's own hard fallbacks. */
-.dshMcp-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 2147483646;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, .35);
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-.dshMcp-dialogCard {
-  position: relative;
-  width: 340px;
-  max-width: calc(100vw - 48px);
-  background: var(--dsw-alias-bg-layer-1, #ffffff);
-  border: 1px solid var(--dsw-alias-border-l1, rgba(15, 23, 42, 0.06));
-  border-radius: 12px;
-  padding: 20px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, .28);
-}
-.dshMcp-dialogTitle {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--dsw-alias-label-primary, #0f172a);
-  margin-bottom: 6px;
-}
+/* Confirmation body; the frame (mask, card, title, actions) is the host's
+ * Modal primitive, not redrawn here. */
 .dshMcp-dialogMessage {
+  margin: 0;
   font-size: 13px;
   color: var(--dsw-alias-label-secondary, #475569);
   line-height: 1.6;
-}
-.dshMcp-dialogActions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-  margin-top: 16px;
 }
 `
 

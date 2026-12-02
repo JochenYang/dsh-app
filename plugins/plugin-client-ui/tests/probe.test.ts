@@ -20,7 +20,8 @@
 
 import { strict as assert } from 'node:assert'
 import { describe, it } from 'node:test'
-import { planProbe } from '../src/probe-wire.ts'
+import { planProbe, PROBE_ROUTE } from '../src/probe-wire.ts'
+import { registerProbeRoute } from '../src/probe.ts'
 
 /** A planned request, or a test failure that names the refusal. */
 function planned(input: Parameters<typeof planProbe>[0]): Extract<ReturnType<typeof planProbe>, { ok: true }> {
@@ -118,5 +119,25 @@ describe('planProbe', () => {
     const model = planProbe({ baseURL: 'https://x.example.com', api: 'openai-completions', model: '  ' })
     assert.equal(model.ok, false)
     assert.equal(model.ok ? '' : model.code, 'probe.modelRequired')
+  })
+})
+
+describe('the probe route body', () => {
+  it('answers a body that is not valid JSON with the fixed code, never the input', async () => {
+    // V8's parser message quotes a slice of the input, and a probe body carries
+    // the route's literal key: the answer names `invalid-json`, not the input.
+    let route: { fetch: (request: Request) => Promise<Response> } | undefined
+    const dispose = registerProbeRoute({
+      register: (registered) => { route = registered; return async () => undefined },
+    } as never, {} as never)
+    const response = await route!.fetch(new Request(`dsh-app://app${PROBE_ROUTE}`, {
+      method: 'POST',
+      body: '{"apiKey":sk-do-not-echo}',
+    }))
+    assert.equal(response.status, 400)
+    const text = await response.text()
+    assert.equal(text.includes('sk-do-not-echo'), false)
+    assert.equal(text.includes('invalid-json'), true)
+    await dispose()
   })
 })

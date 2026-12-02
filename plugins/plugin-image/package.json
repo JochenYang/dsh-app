@@ -1,7 +1,7 @@
 {
   "name": "@dsh-app/plugin-image",
   "description": "DSH APP image generation: named profiles (each with its own URL, model, write-only key and request template) plus one default, shared by every task. The neutral image_status / image_generate / image_inspect tools write workspace images for a deck, a document, a page or a game asset; the 图像生成 settings section manages the profiles and the default with the official settings-form primitives.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "icon": "./icon.svg",
   "type": "module",
   "main": "lib/index.js",

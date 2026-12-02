@@ -187,6 +187,16 @@ describe('write routes', () => {
     assert.equal((oversized.body.error as { host: { code: string } }).host.code, 'route.bodyTooLarge')
   })
 
+  it('does not echo the parser text for a body that is not valid JSON', async () => {
+    // V8's message quotes a slice of the input, and a native hook's env carries
+    // literal credentials: the answer names the fixed code, never the input.
+    const response = await harness.call(`${ROUTE_PREFIX}/bridge/create`, post('{"command":sk-do-not-echo}'))
+    assert.equal(response.status, 400)
+    const text = await response.text()
+    assert.equal(text.includes('sk-do-not-echo'), false)
+    assert.equal(text.includes('invalid-json'), true)
+  })
+
   it('keeps a store write failure a 500 with the failing reason attached', async () => {
     // A directory where the store file must go makes every save fail.
     const blocked = mkdtempSync(join(tmpdir(), 'plugin-hooks-blocked-'))

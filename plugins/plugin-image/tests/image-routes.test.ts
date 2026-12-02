@@ -173,6 +173,22 @@ test('routes: an oversized body is a 413', async () => {
   assert.equal(response.status, 413)
 })
 
+test('routes: a body that is not valid JSON is a 400 that does not echo the input', async () => {
+  // V8's parser message quotes a slice of the input, and the input carries
+  // literal keys: the answer names the fixed code, never the input.
+  setup()
+  const route = routes.find(entry => entry.path === '/api/plugins/dsh-app/plugin-image/image')!
+  const response = await route.fetch(new Request('http://localhost/api/plugins/dsh-app/plugin-image/image', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{"apiKey":sk-do-not-echo}',
+  }))
+  assert.equal(response.status, 400)
+  const text = await response.text()
+  assert.equal(text.includes('sk-do-not-echo'), false)
+  assert.equal(text.includes('invalid-json'), true)
+})
+
 test('routes: a configuration problem on the test route is a 400', async () => {
   const { store, call } = setup()
   await store.save({

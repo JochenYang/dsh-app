@@ -542,38 +542,8 @@ export function GitTab(props: GitTabProps): ReactNode {
     diffRequestId.current += 1
     showRequestId.current += 1
     branchesRequestId.current += 1
-    if (cwd === undefined) {
-      setEntries([])
-      setBranch('')
-      setDetached(false)
-      setAhead(null)
-      setBehind(null)
-      setStatusLoading(false)
-      setLogText(undefined)
-      setLogLoading(false)
-      setLogError(undefined)
-      setDiffFor(undefined)
-      setRepoFiles(undefined)
-      setRepoFilesTruncated(false)
-      setFilesLoading(false)
-      setFilesError(undefined)
-      setRestoreFor(undefined)
-      setGraphOpen(false)
-      setShowFor(undefined)
-      setCommitMessage('')
-      setListMode('changes')
-      setCollapsedDirs(new Set())
-      setBusy(false)
-      setPendingOp(undefined)
-      setError(undefined)
-      setNotice(undefined)
-      setBranchPanelOpen(false)
-      setBranchList(undefined)
-      setBranchesLoading(false)
-      setBranchesError(undefined)
-      setNewBranchName('')
-      return
-    }
+    // One reset for both exits: a folder that went away and a session that did
+    // leave the same empty state behind.
     setEntries([])
     setBranch('')
     setDetached(false)
@@ -603,6 +573,7 @@ export function GitTab(props: GitTabProps): ReactNode {
     setBranchesLoading(false)
     setBranchesError(undefined)
     setNewBranchName('')
+    if (cwd === undefined) return
     if (sessionId === undefined) {
       setError(t('sidebar.fail.noSession'))
       return
