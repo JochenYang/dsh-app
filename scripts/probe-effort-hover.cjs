@@ -32,71 +32,17 @@
  */
 const { app, BrowserWindow } = require('electron')
 const path = require('node:path')
-const fs = require('node:fs')
-const os = require('node:os')
-const { buildSync } = require('esbuild')
+
+const { createDeferredRecorder, evaluatedStylesheet, finishStyleProbe } = require('./lib/probe-kit.mjs')
 
 const root = path.resolve(__dirname, '..')
-const lines = []
-
-/**
- * Record one assertion.
- * @param {string} name - what is being claimed.
- * @param {boolean} ok - whether it held.
- * @param {string} detail - the raw observation behind the verdict.
- */
-function record(name, ok, detail = '') {
-  lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail === '' ? '' : ` — ${detail}`}`)
-}
-
-/**
- * Evaluate the real stylesheet.
- *
- * The module builds its CSS at evaluation time and exposes only `adoptStyles`, so
- * the probe reproduces the DOM surface that function touches and keeps whatever it
- * writes. This is the same stub the unit suite uses, at the same seam.
- *
- * @returns the stylesheet text.
- */
-async function evaluatedStylesheet() {
-  const outdir = fs.mkdtempSync(path.join(os.tmpdir(), 'effort-css-'))
-  const outfile = path.join(outdir, 'styles.cjs')
-  buildSync({
-    entryPoints: [path.join(root, 'plugins/plugin-effort/src/client/styles.ts')],
-    bundle: true,
-    platform: 'node',
-    format: 'cjs',
-    outfile,
-    logLevel: 'error',
-  })
-  const captured = []
-  const appended = new Map()
-  const previous = globalThis.document
-  globalThis.document = {
-    getElementById: id => appended.get(id) ?? null,
-    createElement: () => {
-      const element = { id: '' }
-      Object.defineProperty(element, 'textContent', { set(value) { captured.push(value) } })
-      return element
-    },
-    head: { append: element => appended.set(element.id, element) },
-  }
-  try {
-    delete require.cache[outfile]
-    require(outfile).adoptStyles()
-  } finally {
-    globalThis.document = previous
-    // The async form: the repo's recursive-delete guard measures it as safe around
-    // links, and its sync twin has followed a junction and emptied a tree
-    // (test/recursive-delete-guard.test.mjs). This directory is a fresh mkdtemp,
-    // but the rule is the rule — it is why this file needs no audit entry.
-    await fs.promises.rm(outdir, { recursive: true, force: true })
-  }
-  return captured.join('\n')
-}
+const { lines, record } = createDeferredRecorder()
 
 async function main() {
-  const css = await evaluatedStylesheet()
+  const css = await evaluatedStylesheet({
+    entry: path.join(root, 'plugins/plugin-effort/src/client/styles.ts'),
+    prefix: 'effort-css-',
+  })
   record('the evaluated stylesheet carries the tick and track rules',
     css.includes('.dshAppEffort-tick') && css.includes('.dshAppEffort-track'),
     `${css.length} chars`)
@@ -224,12 +170,7 @@ async function main() {
     reduced.running === 0,
     `${reduced.running} running transition(s)`)
 
-  console.log('\n--- effort track visuals ---')
-  for (const line of lines) console.log(line)
-  const failed = lines.filter(line => line.startsWith('FAIL')).length
-  console.log(`\nRESULT: ${failed === 0 ? 'PASS' : 'FAIL'} (${lines.length - failed}/${lines.length})`)
-  win.destroy()
-  app.exit(failed === 0 ? 0 : 1)
+  finishStyleProbe(app, win, lines, 'effort track visuals')
 }
 
 app.disableHardwareAcceleration()

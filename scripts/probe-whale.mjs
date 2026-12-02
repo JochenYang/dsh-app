@@ -26,17 +26,13 @@
 //   W2 the official canvas exists and is transparent at rest
 //   W3 a blank click makes the official canvas paint, and it clears itself
 //   W4 our layer stays parked after that click
-import { connect, sleep } from './lib/cdp.mjs'
+import { connect } from './lib/cdp.mjs'
+import { argOf, createLineRecorder, finishLineProbe, sleep } from './lib/probe-kit.mjs'
 
 const args = process.argv.slice(2)
-const argOf = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback)
-const endpoint = argOf('--cdp', process.env.CDP ?? 'http://127.0.0.1:9222')
+const endpoint = argOf(args, '--cdp', process.env.CDP ?? 'http://127.0.0.1:9222')
 
-const lines = []
-const record = (name, ok, detail) => {
-  lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail === undefined ? '' : ` — ${detail}`}`)
-  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail === undefined ? '' : ` — ${detail}`}`)
-}
+const { lines, record } = createLineRecorder()
 
 /** Painted-pixel census of both decorations, plus where a blank click can land. */
 const CENSUS = `
@@ -113,6 +109,4 @@ try {
   cdp.close()
 }
 
-const failed = lines.filter((line) => line.startsWith('FAIL'))
-console.log(`\nRESULT: ${failed.length === 0 ? 'PASS' : 'FAIL'} (${String(lines.length)} checks, ${String(failed.length)} failed)`)
-process.exitCode = failed.length === 0 ? 0 : 1
+process.exitCode = finishLineProbe(lines)

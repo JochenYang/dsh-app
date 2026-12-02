@@ -31,27 +31,13 @@
 import { pathToFileURL } from 'node:url'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import os from 'node:os'
+
+import { argValue, createResultRecorder, finishResultProbe, installedKernelRoot } from './lib/probe-kit.mjs'
 
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
 const repo = path.resolve(here, '..')
 
 const PLUGIN_LIB = path.join(repo, 'plugins', 'plugin-swarm', 'lib', 'index.js')
-
-function argValue(flag) {
-  const i = process.argv.indexOf(flag)
-  return i >= 0 && process.argv[i + 1] !== undefined ? process.argv[i + 1] : undefined
-}
-
-function installedKernelRoot() {
-  const appData = process.env.APPDATA ?? path.join(os.homedir(), 'AppData', 'Roaming')
-  const kernelDir = path.join(appData, 'DSH APP', 'kernel')
-  const currentFile = path.join(kernelDir, 'current.json')
-  if (!existsSync(currentFile)) return undefined
-  const current = JSON.parse(readFileSync(currentFile, 'utf8'))
-  if (typeof current.active !== 'string') return undefined
-  return path.join(kernelDir, current.active, 'app', 'node_modules')
-}
 
 const kernelModules = argValue('--kernel')
   ? path.join(argValue('--kernel'), 'app', 'node_modules')
@@ -66,11 +52,7 @@ if (!existsSync(PLUGIN_LIB)) {
   process.exit(2)
 }
 
-const results = []
-const record = (id, ok, detail) => {
-  results.push({ id, ok, detail })
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${id}  ${detail}`)
-}
+const { results, record } = createResultRecorder()
 
 const cordis = await import(pathToFileURL(path.join(kernelModules, '@deepseek-ai', 'cordis', 'lib', 'index.js')).href)
 const { SystemPrompt } = await import(pathToFileURL(path.join(kernelModules, '@deepseek-ai', 'dsh-system-prompt', 'lib', 'index.js')).href)
@@ -189,12 +171,4 @@ async function sectionNames(prompt) {
 
 // --- verdict ------------------------------------------------------------------
 
-const failed = results.filter(r => !r.ok)
-console.log('')
-console.log(`probe: ${results.length - failed.length}/${results.length} checks passed`)
-if (failed.length > 0) {
-  console.log('failures:')
-  for (const item of failed) console.log(`  ${item.id}: ${item.detail}`)
-  process.exit(1)
-}
-console.log('probe: the Team section mounts only with the Agent Teams service, in both composition orders, and unmounts with it')
+finishResultProbe(results, 'the Team section mounts only with the Agent Teams service, in both composition orders, and unmounts with it')

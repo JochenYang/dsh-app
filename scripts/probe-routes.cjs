@@ -114,6 +114,14 @@ const { pathToFileURL } = require('node:url')
 
 const { app } = require('electron')
 
+const {
+  createChecker,
+  parseArgs,
+  relativeTo,
+  runProbeMain,
+  sleep,
+} = require('./lib/probe-kit.mjs')
+
 const root = path.resolve(__dirname, '..')
 const here = path.join(root, 'scratch', 'probe-routes')
 const rtRoot = path.join(here, 'rt')
@@ -162,25 +170,14 @@ const STREAM_PATH = '/api/plugins/dsh-app/probe-routes/stream'
 const DEEP_PATH = '/probe-tree/a/b/c.js'
 const DEEP_BODY = `PROBE-PREFIX:${DEEP_PATH}`
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const relative = (absolute) => path.relative(root, absolute).split(path.sep).join('/')
+const relative = relativeTo(root)
 
 /**
  * Assertions. Every section below prints raw observations; these are the claims
  * read off them, and the run's exit code is what a caller can gate on.
  */
-let passed = 0
-const failures = []
-function check(label, ok, detail = '') {
-  const suffix = detail === '' ? '' : ` — ${detail}`
-  if (ok) {
-    passed += 1
-    console.log(`  PASS: ${label}`)
-    return
-  }
-  failures.push(`${label}${suffix}`)
-  console.log(`  FAIL: ${label}${suffix}`)
-}
+const reporter = createChecker()
+const { check } = reporter
 
 /** A measured direction, printed as a finding beside the assertion it belongs to. */
 function finding(text) {
@@ -204,23 +201,7 @@ function redact(text) {
 }
 
 /** `--tgz <artifact>` / `--kernel <extracted runtime dir>`, nothing else. */
-function parseArgs(argv) {
-  const args = { tgz: undefined, kernel: undefined }
-  for (let index = 0; index < argv.length; index += 1) {
-    const token = argv[index]
-    if (token !== '--tgz' && token !== '--kernel') {
-      throw new Error(`unknown argument: ${token} (this probe takes --tgz <runtime.tgz> or --kernel <extracted runtime dir>)`)
-    }
-    const value = argv[index + 1]
-    // The value is CONSUMED, not visited again: without the extra step the loop
-    // reads `--tgz <path>` as the flag followed by an unknown argument.
-    if (value === undefined || value.startsWith('--')) throw new Error(`${token} needs a value`)
-    if (token === '--tgz') args.tgz = value
-    else args.kernel = value
-    index += 1
-  }
-  return args
-}
+// parseArgs comes from scripts/lib/probe-kit.mjs.
 
 /**
  * Refuse a directory that is not a runtime tree, naming the file that decides it.
@@ -300,7 +281,7 @@ async function resolveRuntime(args) {
     fs.mkdirSync(rtRoot, { recursive: true })
     console.log(`extracting      : ${path.basename(tarball)}`)
     const slashes = (value) => value.replace(/\\/gu, '/')
-    const result = spawnSync('tar', ['--force-local', '-xzf', slashes(tarball), '-C', slashes(rtRoot)], { stdio: 'inherit' })
+    const result = spawnSync('tar', ['--force-local', '-xzf', slashes(tarball), '-C', slashes(rtRoot)], { stdio: 'inherit', windowsHide: true })
     if (result.status !== 0) {
       throw new Error(`tar failed with status ${String(result.status)} (the paths above are converted to forward slashes for Git Bash's MSYS tar)`)
     }
@@ -978,29 +959,6 @@ async function run() {
   }
 }
 
-async function main() {
-  let fatal = null
-  try {
-    await run()
-  } catch (error) {
-    fatal = error
-    console.error('')
-    console.error(error.stack || error.message || String(error))
-  }
-  console.log('')
-  if (fatal !== null) {
-    console.log(`RESULT: FAIL (crashed before the last assertion: ${fatal.message})`)
-  } else if (passed === 0) {
-    // A run that asserted nothing is not a clean run. The exit code keys on
-    // failures, so without this branch an empty run would print PASS and exit 0.
-    console.log('RESULT: FAIL (0 checks ran)')
-  } else if (failures.length === 0) {
-    console.log(`RESULT: PASS (${String(passed)} checks)`)
-  } else {
-    console.log(`RESULT: FAIL (${String(passed)} passed, ${String(failures.length)} failed)\n- ${failures.join('\n- ')}`)
-  }
-  // A crash must never exit 0: a failed wait is a failed run, not a clean one.
-  app.exit(fatal !== null || failures.length > 0 || passed === 0 ? 1 : 0)
-}
-
-main()
+// A crash must never exit 0, and a run that asserted nothing is not a clean
+// run: runProbeMain keys the exit code on both.
+void runProbeMain(app, run, reporter)

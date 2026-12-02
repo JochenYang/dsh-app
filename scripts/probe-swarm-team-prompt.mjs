@@ -39,15 +39,11 @@
 import { pathToFileURL } from 'node:url'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import os from 'node:os'
+
+import { argValue, createResultRecorder, finishResultProbe, installedKernelRoot } from './lib/probe-kit.mjs'
 
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
 const repo = path.resolve(here, '..')
-
-function argValue(flag) {
-  const i = process.argv.indexOf(flag)
-  return i >= 0 && process.argv[i + 1] !== undefined ? process.argv[i + 1] : undefined
-}
 
 /**
  * Where the plugin's built output lives (falls back to source).
@@ -66,16 +62,6 @@ const PLUGIN_SRC = pluginArg !== undefined
   : path.join(repo, 'plugins', 'plugin-swarm', 'src', 'index.ts')
 
 /** The shell's active installed kernel tree. */
-function installedKernelRoot() {
-  const appData = process.env.APPDATA ?? path.join(os.homedir(), 'AppData', 'Roaming')
-  const kernelDir = path.join(appData, 'DSH APP', 'kernel')
-  const currentFile = path.join(kernelDir, 'current.json')
-  if (!existsSync(currentFile)) return undefined
-  const current = JSON.parse(readFileSync(currentFile, 'utf8'))
-  if (typeof current.active !== 'string') return undefined
-  return path.join(kernelDir, current.active, 'app', 'node_modules')
-}
-
 const kernelModules = argValue('--kernel')
   ? path.join(argValue('--kernel'), 'app', 'node_modules')
   : installedKernelRoot()
@@ -89,11 +75,7 @@ if (!existsSync(PLUGIN_LIB) && !existsSync(PLUGIN_SRC)) {
   process.exit(2)
 }
 
-const results = []
-const record = (id, ok, detail) => {
-  results.push({ id, ok, detail })
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${id}  ${detail}`)
-}
+const { results, record } = createResultRecorder()
 
 // --- boot the REAL kernel prompt service --------------------------------------
 //
@@ -232,12 +214,4 @@ for (const dispose of disposers) dispose()
 
 // --- verdict ------------------------------------------------------------------
 
-const failed = results.filter(r => !r.ok)
-console.log('')
-console.log(`probe: ${results.length - failed.length}/${results.length} checks passed`)
-if (failed.length > 0) {
-  console.log('failures:')
-  for (const item of failed) console.log(`  ${item.id}: ${item.detail}`)
-  process.exit(1)
-}
-console.log('probe: the batch and Team sections compose into one ordered prompt, and the plugin loads without Agent Teams')
+finishResultProbe(results, 'the batch and Team sections compose into one ordered prompt, and the plugin loads without Agent Teams')

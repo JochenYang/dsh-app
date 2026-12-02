@@ -16,12 +16,13 @@
 // Run: node_modules/.bin/electron scripts/probe-chrome-surfaces.cjs
 const { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, symlinkSync, writeFileSync } = require('node:fs')
 const { spawn, spawnSync } = require('node:child_process')
-const net = require('node:net')
 const os = require('node:os')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 
 const { app, BrowserWindow, session } = require('electron')
+
+const { freePort, removeTree, sleep, waitForSettledUrl, withTimeout } = require('./lib/probe-kit.mjs')
 
 const root = path.resolve(__dirname, '..')
 const OVERLAY = path.join(root, 'dist', 'main', 'dsh-app.patch.yml')
@@ -29,35 +30,6 @@ const OVERLAY = path.join(root, 'dist', 'main', 'dsh-app.patch.yml')
 /** The native strip: three caption buttons, 46px each, 36px tall (Windows 11). */
 const STRIP_W = 138
 const STRIP_H = 36
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const withTimeout = (promise, ms, label) => Promise.race([
-  promise,
-  new Promise((_, reject) => { setTimeout(() => reject(new Error(`timed out waiting for ${label}`)), ms) }),
-])
-
-async function freePort() {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer()
-    srv.on('error', reject)
-    srv.listen(0, '127.0.0.1', () => {
-      const { port } = srv.address()
-      srv.close(() => resolve(port))
-    })
-  })
-}
-
-async function waitForSettledUrl(logPath, timeoutMs) {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (existsSync(logPath)) {
-      const match = /(?:^|\s)dsh web:\s+(http:\/\/\S+)/m.exec(readFileSync(logPath, 'utf8'))
-      if (match !== null) return match[1]
-    }
-    await sleep(500)
-  }
-  throw new Error(`kernel never printed its settled URL; see ${logPath}`)
-}
 
 /** Boxes of the elements that matter, as plain data. */
 const SURFACE_REPORT = `(function () {
@@ -159,7 +131,6 @@ const scratch = []
  * @param {number} code process exit code.
  */
 async function exitAfterCleanup(code) {
-  const { removeTree } = await import('./lib/remove-tree.mjs')
   for (const dir of scratch) {
     try { await removeTree(dir) } catch { /* best effort: a locked file must not fail the probe */ }
   }
@@ -191,7 +162,7 @@ async function run() {
   if (!existsSync(tgz)) throw new Error(`no runtime artifact for ${cell}: ${tgz} (build one: npm run runtime:build)`)
   const work = mkdtempSync(path.join(os.tmpdir(), 'dsh-chrome-probe-runtime-'))
   scratch.push(work)
-  spawnSync('tar', ['--force-local', '-xzf', tgz, '-C', work], { stdio: 'inherit' })
+  spawnSync('tar', ['--force-local', '-xzf', tgz, '-C', work], { stdio: 'inherit', windowsHide: true })
   const runtimeDir = path.join(work, 'runtime')
   const nodeBin = path.join(runtimeDir, process.platform === 'win32' ? 'node/node.exe' : 'node/node')
   const script = path.join(runtimeDir, 'app', 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')

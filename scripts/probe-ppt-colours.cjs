@@ -39,8 +39,8 @@
 const { app, BrowserWindow } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
-const os = require('node:os')
-const { buildSync } = require('esbuild')
+
+const { evaluatedStylesheet, finishStyleProbe } = require('./lib/probe-kit.mjs')
 
 const root = path.resolve(__dirname, '..')
 const lines = []
@@ -49,43 +49,11 @@ function record(label, ok, detail) {
   lines.push(`${ok ? 'ok  ' : 'FAIL'} ${label}${detail === undefined ? '' : ` — ${detail}`}`)
 }
 
-/** Evaluate the plugin's real stylesheet through the module's own `adoptStyles`. */
-async function evaluatedStylesheet() {
-  const outdir = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-css-'))
-  const outfile = path.join(outdir, 'styles.cjs')
-  buildSync({
-    entryPoints: [path.join(root, 'plugins/plugin-ppt/src/client/styles.ts')],
-    bundle: true,
-    platform: 'node',
-    format: 'cjs',
-    outfile,
-    logLevel: 'error',
-  })
-  const captured = []
-  const appended = new Map()
-  const previous = globalThis.document
-  globalThis.document = {
-    getElementById: id => appended.get(id) ?? null,
-    createElement: () => {
-      const element = { id: '' }
-      Object.defineProperty(element, 'textContent', { set(value) { captured.push(value) } })
-      return element
-    },
-    head: { append: element => appended.set(element.id, element) },
-  }
-  try {
-    delete require.cache[outfile]
-    require(outfile).adoptStyles()
-  } finally {
-    globalThis.document = previous
-    // The async form: this repo's delete guard measures it as safe around links.
-    await fs.promises.rm(outdir, { recursive: true, force: true })
-  }
-  return captured.join('\n')
-}
-
 async function main() {
-  const css = await evaluatedStylesheet()
+  const css = await evaluatedStylesheet({
+    entry: path.join(root, 'plugins/plugin-ppt/src/client/styles.ts'),
+    prefix: 'ppt-css-',
+  })
   record('the evaluated stylesheet carries the colour-row rules',
     css.includes('.dshPptColourChip') && css.includes('.dshPptSwatchPane') && css.includes('.dshPptBrandInput'),
     `${css.length} chars`)
@@ -246,12 +214,7 @@ async function main() {
     component.includes('style: stylePick'),
     'applyPicked receives { brand, palette, style }')
 
-  console.log('\n--- ppt panel colour row ---')
-  for (const line of lines) console.log(line)
-  const failed = lines.filter(line => line.startsWith('FAIL')).length
-  console.log(`\nRESULT: ${failed === 0 ? 'PASS' : 'FAIL'} (${lines.length - failed}/${lines.length})`)
-  win.destroy()
-  app.exit(failed === 0 ? 0 : 1)
+  finishStyleProbe(app, win, lines, 'ppt panel colour row')
 }
 
 app.disableHardwareAcceleration()

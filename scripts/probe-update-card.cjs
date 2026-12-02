@@ -15,30 +15,12 @@
 const assert = require('node:assert')
 const path = require('node:path')
 
+const { makeStyle } = require('./lib/probe-kit.mjs')
 const { UPDATE_CARD_SCRIPT, KERNEL_UPDATE_CARD_SCRIPT } = require(path.join(__dirname, '..', 'dist', 'main', 'update-card.js'))
 const { t } = require(path.join(__dirname, '..', 'dist', 'shared', 'locale.js'))
 
 // ------------------------------------------------------------- DOM stub
 /** Mimics a browser: assigning style.cssText parses into style.<prop> keys. */
-function makeStyle() {
-  const s = {}
-  Object.defineProperty(s, 'cssText', {
-    set(v) {
-      for (const k of Object.keys(s)) delete s[k]
-      for (const part of String(v).split(';')) {
-        const idx = part.indexOf(':')
-        if (idx > 0) {
-          const key = part.slice(0, idx).trim()
-          const val = part.slice(idx + 1).trim()
-          if (key) s[key] = val
-        }
-      }
-    },
-    get() { return '' },
-  })
-  return s
-}
-
 function makeElement(tag, register) {
   const el = {
     tag,

@@ -15,28 +15,10 @@
 const assert = require('node:assert')
 const path = require('node:path')
 
+const { makeStyle } = require('./lib/probe-kit.mjs')
 const { inFrameDialogScript } = require(path.join(__dirname, '..', 'dist', 'main', 'in-frame-dialog.js'))
 
 // ------------------------------------------------------------- DOM stub
-function makeStyle() {
-  const s = {}
-  Object.defineProperty(s, 'cssText', {
-    set(v) {
-      for (const k of Object.keys(s)) delete s[k]
-      for (const part of String(v).split(';')) {
-        const idx = part.indexOf(':')
-        if (idx > 0) {
-          const key = part.slice(0, idx).trim()
-          const val = part.slice(idx + 1).trim()
-          if (key) s[key] = val
-        }
-      }
-    },
-    get() { return '' },
-  })
-  return s
-}
-
 function makeElement(tag, register) {
   const el = {
     tag,

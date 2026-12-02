@@ -27,6 +27,8 @@ const net = require('node:net')
 const os = require('node:os')
 const path = require('node:path')
 
+const { createLineRecorder, removeTree, sleep } = require('./lib/probe-kit.mjs')
+
 const root = path.resolve(__dirname, '..')
 const OVERLAY = path.join(root, 'dist', 'main', 'dsh-app.patch.yml')
 const RUNTIME = path.resolve(process.argv[2] ?? path.join(root, 'scratch', 'newrt-rc2', 'runtime'))
@@ -34,13 +36,7 @@ const PROFILE = 'dsh-app'
 const STRIP = 36
 const CONTROLS_W = 140
 
-const lines = []
-const record = (name, ok, detail) => {
-  const line = `${ok ? 'PASS' : 'FAIL'} ${name}${detail === undefined ? '' : ' — ' + detail}`
-  lines.push(line)
-  console.log(line)
-}
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const { lines, record } = createLineRecorder()
 
 /**
  * Scratch directories this run created under the system temp, removed on the
@@ -56,7 +52,6 @@ const scratch = []
 
 /** Remove the scratch directories, best effort. */
 async function cleanup() {
-  const { removeTree } = await import('./lib/remove-tree.mjs')
   for (const dir of scratch) {
     try { await removeTree(dir) } catch { /* best effort */ }
   }

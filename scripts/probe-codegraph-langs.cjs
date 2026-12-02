@@ -40,66 +40,12 @@
 const { app, BrowserWindow } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
-const os = require('node:os')
-const { buildSync } = require('esbuild')
+
+const { createDeferredRecorder, evaluatedStylesheet, finishStyleProbe } = require('./lib/probe-kit.mjs')
 
 const root = path.resolve(__dirname, '..')
 const PRIMITIVES = path.join(root, 'plugins/plugin-codegraph/node_modules/@deepseek-ai/dsh-client-ui-primitives/lib')
-const lines = []
-
-/**
- * Record one assertion.
- * @param {string} name - what is being claimed.
- * @param {boolean} ok - whether it held.
- * @param {string} detail - the raw observation behind the verdict.
- */
-function record(name, ok, detail = '') {
-  lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail === '' ? '' : ` — ${detail}`}`)
-}
-
-/**
- * Evaluate the plugin's real stylesheet.
- *
- * The module builds its CSS inside a template literal and exposes only
- * `adoptStyles`, so the probe reproduces the DOM surface that function touches
- * and keeps whatever it writes — the same seam the unit suite uses.
- *
- * @returns the stylesheet text.
- */
-async function evaluatedStylesheet() {
-  const outdir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-css-'))
-  const outfile = path.join(outdir, 'styles.cjs')
-  buildSync({
-    entryPoints: [path.join(root, 'plugins/plugin-codegraph/src/client/styles.ts')],
-    bundle: true,
-    platform: 'node',
-    format: 'cjs',
-    outfile,
-    logLevel: 'error',
-  })
-  const captured = []
-  const appended = new Map()
-  const previous = globalThis.document
-  globalThis.document = {
-    getElementById: id => appended.get(id) ?? null,
-    createElement: () => {
-      const element = { id: '' }
-      Object.defineProperty(element, 'textContent', { set(value) { captured.push(value) } })
-      return element
-    },
-    head: { append: element => appended.set(element.id, element) },
-  }
-  try {
-    delete require.cache[outfile]
-    require(outfile).adoptStyles()
-  } finally {
-    globalThis.document = previous
-    // The async form: the repo's recursive-delete guard measures it as safe around
-    // links, and its sync twin has followed a junction and emptied a tree.
-    await fs.promises.rm(outdir, { recursive: true, force: true })
-  }
-  return captured.join('\n')
-}
+const { lines, record } = createDeferredRecorder()
 
 /**
  * One primitives stylesheet, with its class names renamed.
@@ -124,7 +70,10 @@ function primitivesCss(file, prefixes) {
 }
 
 async function main() {
-  const css = await evaluatedStylesheet()
+  const css = await evaluatedStylesheet({
+    entry: path.join(root, 'plugins/plugin-codegraph/src/client/styles.ts'),
+    prefix: 'codegraph-css-',
+  })
   record('the evaluated stylesheet carries the row and name rules',
     css.includes('.dshcg_lang') && css.includes('.dshcg_langName') && css.includes('.dshcg_langAction'),
     `${css.length} chars`)
@@ -402,12 +351,7 @@ async function main() {
     Math.abs(anchorRect.insideLeft - anchorRect.portaledLeft) > 1,
     `inside the panel a fixed box sits at x=${anchorRect.insideLeft.toFixed(1)}; portaled it sits at x=${anchorRect.portaledLeft.toFixed(1)} — that gap is what put the bubble ~70px from its language`)
 
-  console.log('\n--- code graph language rows ---')
-  for (const line of lines) console.log(line)
-  const failed = lines.filter(line => line.startsWith('FAIL')).length
-  console.log(`\nRESULT: ${failed === 0 ? 'PASS' : 'FAIL'} (${lines.length - failed}/${lines.length})`)
-  win.destroy()
-  app.exit(failed === 0 ? 0 : 1)
+  finishStyleProbe(app, win, lines, 'code graph language rows')
 }
 
 app.disableHardwareAcceleration()

@@ -46,11 +46,28 @@
  */
 
 const { app, BrowserWindow, session } = require('electron')
-const { spawn, spawnSync } = require('node:child_process')
+const { spawn } = require('node:child_process')
 const { existsSync, mkdirSync, openSync, readFileSync, readdirSync, symlinkSync, writeFileSync } = require('node:fs')
-const net = require('node:net')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
+
+const {
+  ARM_WELCOME_DISMISSER,
+  INSTALL_ERROR_COLLECTOR,
+  READ_ERRORS,
+  createChecker,
+  freePort,
+  parseArgs,
+  readKernelLog,
+  relativeTo,
+  removeTree,
+  resolveRuntime,
+  runProbeMain,
+  section,
+  sleep,
+  waitForSettledUrl,
+  withTimeout,
+} = require('./lib/probe-kit.mjs')
 
 app.commandLine.appendSwitch('lang', 'zh-CN')
 
@@ -89,124 +106,18 @@ const WORKSPACE_ID = 'probe-office-ws'
 /** Its directory name, which is also the title the sidebar row shows. */
 const WORKDIR_NAME = 'workdir'
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const withTimeout = (promise, ms, label) => Promise.race([
-  promise,
-  new Promise((_, reject) => { setTimeout(() => reject(new Error(`timed out waiting for ${label}`)), ms) }),
-])
-const relative = (absolute) => path.relative(root, absolute).split(path.sep).join('/')
+const relative = relativeTo(root)
 
-let passed = 0
-const failures = []
-function check(label, ok, detail = '') {
-  const suffix = detail === '' ? '' : ` — ${detail}`
-  if (ok) {
-    passed += 1
-    console.log(`  PASS: ${label}`)
-    return
-  }
-  failures.push(`${label}${suffix}`)
-  console.log(`  FAIL: ${label}${suffix}`)
-}
+const reporter = createChecker()
+const { check } = reporter
 
-const section = (title, value) => {
-  console.log(`\n=== ${title} ===`)
-  console.log(typeof value === 'string' ? value : JSON.stringify(value, null, 1))
-}
-
-/** `--tgz <artifact>` / `--kernel <extracted runtime dir>`, nothing else. */
-function parseArgs(argv) {
-  const args = { tgz: undefined, kernel: undefined }
-  for (let index = 0; index < argv.length; index += 1) {
-    const token = argv[index]
-    if (token !== '--tgz' && token !== '--kernel') {
-      throw new Error(`unknown argument: ${token} (this probe takes --tgz <runtime.tgz> or --kernel <extracted runtime dir>)`)
-    }
-    const value = argv[index + 1]
-    if (value === undefined || value.startsWith('--')) throw new Error(`${token} needs a value`)
-    if (token === '--tgz') args.tgz = value
-    else args.kernel = value
-    index += 1
-  }
-  return args
-}
-
-async function freePort() {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer()
-    srv.on('error', reject)
-    srv.listen(0, '127.0.0.1', () => {
-      const { port } = srv.address()
-      srv.close(() => resolve(port))
-    })
-  })
-}
-
-async function waitForSettledUrl(logPath, timeoutMs) {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (existsSync(logPath)) {
-      const match = /(?:^|\s)dsh web:\s+(http:\/\/\S+)/m.exec(readFileSync(logPath, 'utf8'))
-      if (match !== null) return match[1]
-    }
-    await sleep(500)
-  }
-  throw new Error(`kernel never printed its settled URL; see ${logPath}`)
-}
-
-function assertRuntimeTree(dir, source) {
-  const bin = path.join(dir, 'app', 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
-  const nodeBin = path.join(dir, 'node', process.platform === 'win32' ? 'node.exe' : 'node')
-  if (!existsSync(bin) || !existsSync(nodeBin)) {
-    throw new Error(`${source} is not a runtime tree: ${bin} and ${nodeBin} must both exist`)
-  }
-}
-
-/**
- * The runtime tree the kernel child runs out of: an explicit `--kernel`
- * directory, an explicit `--tgz`, or the newest artifact under `runtime-dist/`.
- * An extraction is keyed by its SOURCE, so a tree unpacked from a different
- * artifact is discarded rather than reused.
- */
-async function resolveRuntime(args) {
-  if (args.kernel !== undefined) {
-    const dir = path.resolve(args.kernel)
-    assertRuntimeTree(dir, `--kernel ${args.kernel}`)
-    return { dir, source: `kernel:${dir}` }
-  }
-  const distDir = path.join(root, 'runtime-dist')
-  let tarball
-  if (args.tgz !== undefined) {
-    tarball = path.resolve(args.tgz)
-    if (!existsSync(tarball)) throw new Error(`--tgz ${args.tgz} does not exist`)
-  } else {
-    const { newestRuntimeTarball } = await import(pathToFileURL(path.join(root, 'scripts', 'lib', 'runtime-artifacts.mjs')).href)
-    const names = readdirSync(distDir, { throwIfNoEntry: false }) ?? []
-    const name = newestRuntimeTarball(names, process.platform, process.arch)
-    if (name === null) {
-      throw new Error(`no runtime artifact for ${process.platform}-${process.arch} in ${distDir} — build one: npm run runtime:build, or pass --kernel <dir>`)
-    }
-    tarball = path.join(distDir, name)
-  }
-  const source = `tgz:${path.basename(tarball)}`
-  const extracted = existsSync(marker) ? readFileSync(marker, 'utf8').trim() : null
-  if (existsSync(runtimeDir) && extracted !== source) {
-    const { removeTree } = await import(pathToFileURL(path.join(root, 'scripts', 'lib', 'remove-tree.mjs')).href)
-    console.log(`discarding      : the extraction under ${relative(rtRoot)} (from ${extracted ?? 'an unknown source'})`)
-    await removeTree(rtRoot)
-  }
-  if (!existsSync(runtimeDir)) {
-    mkdirSync(rtRoot, { recursive: true })
-    console.log(`extracting      : ${path.basename(tarball)}`)
-    const slashes = (value) => value.replace(/\\/gu, '/')
-    const result = spawnSync('tar', ['--force-local', '-xzf', slashes(tarball), '-C', slashes(rtRoot)], { stdio: 'inherit' })
-    if (result.status !== 0) {
-      throw new Error(`tar failed with status ${String(result.status)} (paths are converted to forward slashes for Git Bash's MSYS tar)`)
-    }
-    writeFileSync(marker, `${source}\n`)
-  }
-  assertRuntimeTree(runtimeDir, path.basename(tarball))
-  return { dir: runtimeDir, source }
+/** The scratch layout `resolveRuntime` needs, plus this probe's own `tar` note. */
+const runtimeOptions = {
+  root,
+  marker,
+  runtimeDir,
+  rtRoot,
+  tarFailureNote: "paths are converted to forward slashes for Git Bash's MSYS tar",
 }
 
 /**
@@ -547,51 +458,6 @@ const TOGGLE_CAPSULE = `(function () {
   return 'clicked capsule'
 })()`
 
-const INSTALL_ERROR_COLLECTOR = `(function () {
-  if (window.__probeErrors !== undefined) return 'already installed'
-  var errors = []
-  window.__probeErrors = errors
-  window.addEventListener('error', function (event) {
-    errors.push('error: ' + (event.message || String(event.error)))
-  })
-  window.addEventListener('unhandledrejection', function (event) {
-    var reason = event.reason
-    errors.push('unhandledrejection: ' + (reason && reason.message ? reason.message : String(reason)))
-  })
-  return 'installed'
-})()`
-
-const READ_ERRORS = `(function () {
-  if (window.__probeErrors === undefined) return { collectorMissing: true }
-  return { collectorMissing: false, count: window.__probeErrors.length, errors: window.__probeErrors.slice() }
-})()`
-
-/** Arm a dismisser for the kernel's first-run welcome dialog, which sets the page inert. */
-const ARM_WELCOME_DISMISSER = `(function () {
-  if (window.__probeDismissWelcome !== undefined) return 'already armed'
-  window.__probeWelcomeDismissals = []
-  window.__probeDismissWelcome = function () {
-    var headings = Array.prototype.slice.call(document.querySelectorAll('h1, h2, h3'))
-    var heading = headings.filter(function (h) { return (h.textContent || '').trim() === '预览版说明' })[0]
-    if (heading === undefined) return null
-    var button = null
-    for (var node = heading; node !== null && node !== document.body; node = node.parentElement) {
-      var candidate = node.querySelector('button')
-      if (candidate !== null) { button = candidate; break }
-    }
-    if (button === null) return null
-    window.__probeWelcomeDismissals.push((button.textContent || '').trim())
-    button.click()
-    return (button.textContent || '').trim()
-  }
-  var observer = new MutationObserver(function () {
-    if (window.__probeDismissWelcome() !== null) observer.disconnect()
-  })
-  observer.observe(document.body, { childList: true, subtree: true })
-  if (window.__probeDismissWelcome() !== null) observer.disconnect()
-  return 'armed'
-})()`
-
 /**
  * Wait until the first-run dialog is GONE, dismissing it if it appears.
  *
@@ -613,26 +479,16 @@ const WELCOME_CLEAR = `(function () {
   }
 })()`
 
-function readKernelLog() {
-  if (!existsSync(kernelLog)) return { all: [], suspicious: [] }
-  const text = readFileSync(kernelLog, 'utf8').replace(/token=[^\s&]*/gu, 'token=<redacted>')
-  const all = text.split(/\r?\n/).filter((line) => line.trim() !== '')
-  return { all, suspicious: all.filter((line) => /did not activate|failedToLoadPlugins|not found|ERR_MODULE|failed/.test(line)) }
-}
-
 async function run() {
   const args = parseArgs(process.argv.slice(2))
   await app.whenReady()
   mkdirSync(logDir, { recursive: true })
 
   await assertProbeInputs()
-  const runtime = await resolveRuntime(args)
+  const runtime = await resolveRuntime(args, runtimeOptions)
   const runtimeDirResolved = runtime.dir
 
-  if (existsSync(dshHome)) {
-    const { removeTree } = await import(pathToFileURL(path.join(root, 'scripts', 'lib', 'remove-tree.mjs')).href)
-    await removeTree(dshHome)
-  }
+  if (existsSync(dshHome)) await removeTree(dshHome)
   const home = prepareHome()
 
   console.log(`app locale     : ${app.getLocale()}`)
@@ -982,7 +838,7 @@ async function run() {
       errors.collectorMissing === false && errors.count === 0,
       JSON.stringify(errors.errors))
 
-    const log = readKernelLog()
+    const log = readKernelLog(kernelLog)
     section('A6 — kernel log', log.all.length === 0 ? '(empty)' : log.all.join('\n'))
     check('A6 the kernel log carries no failure signal',
       log.all.length > 0 && log.suspicious.length === 0,
@@ -1001,26 +857,4 @@ async function run() {
   }
 }
 
-async function main() {
-  let fatal = null
-  try {
-    await run()
-  } catch (error) {
-    fatal = error
-    console.error('')
-    console.error(fatal.stack || fatal.message || String(fatal))
-  }
-  console.log('')
-  if (fatal !== null) {
-    console.log(`RESULT: FAIL (crashed before the last assertion: ${fatal.message})`)
-  } else if (passed === 0) {
-    console.log('RESULT: FAIL (0 checks ran)')
-  } else if (failures.length === 0) {
-    console.log(`RESULT: PASS (${String(passed)} checks)`)
-  } else {
-    console.log(`RESULT: FAIL (${String(passed)} passed, ${String(failures.length)} failed)\n- ${failures.join('\n- ')}`)
-  }
-  app.exit(fatal !== null || failures.length > 0 || passed === 0 ? 1 : 0)
-}
-
-main()
+void runProbeMain(app, run, reporter)

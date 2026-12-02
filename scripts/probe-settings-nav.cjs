@@ -18,12 +18,13 @@
 // (see scratch/dsh-kernel-stub/package.json for the shape of one).
 const { app, BrowserWindow, session } = require('electron')
 const { spawn, spawnSync } = require('node:child_process')
-const { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, symlinkSync } = require('node:fs')
+const { existsSync, mkdirSync, mkdtempSync, openSync, symlinkSync } = require('node:fs')
 const fs = require('node:fs')
-const net = require('node:net')
 const os = require('node:os')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
+
+const { argOf, createLineRecorder, freePort, removeTree, sleep, waitForSettledUrl } = require('./lib/probe-kit.mjs')
 
 const root = path.resolve(__dirname, '..')
 const OVERLAY = path.join(root, 'dist', 'main', 'dsh-app.patch.yml')
@@ -33,9 +34,8 @@ const CHECKOUT = process.env.DSH_APP_DEV_RUNTIME ?? 'D:/codes/deepseek-harness'
 // It is derived from scripts/kernel-line.mjs's SUITE_PLUGINS inside main().
 
 const args = process.argv.slice(2)
-const argOf = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback)
-const LANG = argOf('--lang', 'en-US')
-const SECTION = argOf('--section', null)
+const LANG = argOf(args, '--lang', 'en-US')
+const SECTION = argOf(args, '--section', null)
 /** `--sweep`: walk every section and count the copy still in Chinese. */
 const SWEEP = args.includes('--sweep')
 const SHOTS = path.join(root, 'scratch', 'shots')
@@ -44,13 +44,7 @@ const SHOTS = path.join(root, 'scratch', 'shots')
 // is stored, so the switch has to be in place before the app is ready.
 app.commandLine.appendSwitch('lang', LANG)
 
-const lines = []
-const record = (name, ok, detail) => {
-  const line = `${ok ? 'PASS' : 'FAIL'} ${name}${detail === undefined ? '' : ' — ' + detail}`
-  lines.push(line)
-  console.log(line)
-}
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const { lines, record } = createLineRecorder()
 
 /**
  * The `dsh web` child this run booted, and whether its tree has been taken down.
@@ -123,7 +117,6 @@ async function cleanup() {
   // error lives in the kernel log inside these directories, and the probe
   // deletes them before anyone can read it.
   if (process.env.PROBE_KEEP_LOGS === '1') return
-  const { removeTree } = await import('./lib/remove-tree.mjs')
   for (const dir of scratch) {
     try { await removeTree(dir) } catch { /* best effort */ }
   }
@@ -296,29 +289,6 @@ async function paneHanCopy(page) {
     await sleep(900)
   }
   return { missing, strings: [...strings] }
-}
-
-async function freePort() {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer()
-    srv.on('error', reject)
-    srv.listen(0, '127.0.0.1', () => {
-      const { port } = srv.address()
-      srv.close(() => resolve(port))
-    })
-  })
-}
-
-async function waitForSettledUrl(logPath, timeoutMs) {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (existsSync(logPath)) {
-      const match = /(?:^|\s)dsh web:\s+(http:\/\/\S+)/m.exec(readFileSync(logPath, 'utf8'))
-      if (match !== null) return match[1]
-    }
-    await sleep(500)
-  }
-  throw new Error(`kernel never printed its settled URL; see ${logPath}`)
 }
 
 /** Await a promise that has no timeout of its own. */

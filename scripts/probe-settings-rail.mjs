@@ -16,17 +16,13 @@
 //   S2 every row carries at most ONE native glyph (the rc.1 double-icon bug)
 //   S3 the merged 维护 section is one rail row, not one per tab
 //   S4 in English mode no rail label still holds Han characters
-import { connect, sleep } from './lib/cdp.mjs'
+import { connect } from './lib/cdp.mjs'
+import { argOf, createLineRecorder, finishLineProbe, sleep } from './lib/probe-kit.mjs'
 
 const args = process.argv.slice(2)
-const argOf = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback)
-const endpoint = argOf('--cdp', process.env.CDP ?? 'http://127.0.0.1:9222')
+const endpoint = argOf(args, '--cdp', process.env.CDP ?? 'http://127.0.0.1:9222')
 
-const lines = []
-const record = (name, ok, detail) => {
-  lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail === undefined ? '' : ` — ${detail}`}`)
-  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail === undefined ? '' : ` — ${detail}`}`)
-}
+const { lines, record } = createLineRecorder()
 
 /**
  * Open the settings dialog through the seat this line puts it in.
@@ -113,6 +109,4 @@ try {
   cdp.close()
 }
 
-const failed = lines.filter((line) => line.startsWith('FAIL'))
-console.log(`\nRESULT: ${failed.length === 0 ? 'PASS' : 'FAIL'} (${String(lines.length)} checks, ${String(failed.length)} failed)`)
-process.exitCode = failed.length === 0 ? 0 : 1
+process.exitCode = finishLineProbe(lines)
