@@ -416,12 +416,17 @@ describe('unpackConfigBackup (hostile archives)', () => {
       'manifest.json': VALID_MANIFEST,
       'profile/cordis.patch.yml': strToU8('rows: []\n'),
     }), 'profile/cordis.patch.yml', 5 * 1024 * 1024)
+    // Either pass may refuse it, by the fflate in the declared range: 0.8.3
+    // and earlier let the census through and the bounded inflation names the
+    // member; 0.8.4 (2026-12) throws `invalid zip data` during the census
+    // itself. See the twin case in pack.test.ts for why both are the property.
     assert.throws(
       () => unpackConfigBackup(bytes),
       (error: unknown) => error instanceof PresetPackageError && error.code === 'bad-package'
-        && error.host.code === 'zip.sizeMismatch'
-        && error.host.params?.subject === 'subject.backup'
-        && error.host.params?.name === 'profile/cordis.patch.yml',
+        && ((error.host.code === 'zip.sizeMismatch'
+          && error.host.params?.subject === 'subject.backup'
+          && error.host.params?.name === 'profile/cordis.patch.yml')
+          || error.host.code === 'backup.notZip'),
     )
   })
 

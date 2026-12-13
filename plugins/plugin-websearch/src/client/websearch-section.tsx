@@ -29,7 +29,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { PropsLocale, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { EngineEntry, EngineStatus, HostText, KeySupport, WebSearchFile } from '../wire.ts'
 import { isStoredKeyToken, MAX_KEYS_PER_ENGINE } from '../wire.ts'
 // Coded host messages: the code → copy tables live in a React-free module so

@@ -24,12 +24,12 @@ description: 读取工作区 PDF 作为材料，或编写结构化 JSON 工程�
 
 # PDF 工作流（${SKILL_NAME}）
 
-> **与内核自带技能的分工**：内核随包提供 \`office-docx\` / \`office-pptx\` / \`office-xlsx\`，
-> 用于**检查和修改已有的** OOXML 文件；本技能管的是 PDF——读它（\`pdf_read\`）、改它的页面与
+> **与内核自带技能的分工**：内核随包提供 \`office\` 技能，用于**检查和修改已有的**
+> Word / Excel / PowerPoint 文件；本技能管的是 PDF——读它（\`pdf_read\`）、改它的页面与
 > 元数据（\`pdf_edit\`）、从 JSON 工程产出它（\`pdf_render\`）、或把已有的 Office 文档转成它
 > （\`office_to_pdf\`）。
 > 只是想**看一眼**某个 .docx/.xlsx 的内容时不需要转换：侧栏已能原生预览 Office 与表格文件；
-> 转换的用途是产出 PDF 本身。要改的是 .docx/.xlsx/.pptx **里面**的内容时，用对应的内核技能，
+> 转换的用途是产出 PDF 本身。要改的是 .docx/.xlsx/.pptx **里面**的内容时，用内核的 \`office\` 技能，
 > 本技能改不了它们的正文（\`pdf_edit\` 只动 PDF 的页面与元数据）。
 
 四条腿，按任务选择：

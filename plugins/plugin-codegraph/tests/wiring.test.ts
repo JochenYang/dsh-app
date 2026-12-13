@@ -213,10 +213,11 @@ describe('the search note and the request pack, wired', () => {
     it('appends to a `run_code` sub-dispatch too, at most five notes per outer call, counted per call even when two run side by side', async () => {
       // With the PTC executor selected, every search is a sub-dispatch; its contexts
       // are ferried to the outer result. Every sub-dispatch of one outer call carries
-      // that call's `parent` token — the fixture's `A` and `B` — and two outer calls
-      // may interleave. A fresh session per search: the per-session memory must not
-      // be what bounds the count here.
-      const under = (parent: object, root: string): Record<string, unknown> => ({ name: 'grep', arguments: { pattern: 'helper' }, agent: agent(), parent, rootCallId: root })
+      // that call's enclosing execution — `parent` is `{ token, host }` since the
+      // 0.2.3 line, and the TOKEN is the identity (the fixture's `A` and `B`) —
+      // and two outer calls may interleave. A fresh session per search: the
+      // per-session memory must not be what bounds the count here.
+      const under = (token: object, root: string): Record<string, unknown> => ({ name: 'grep', arguments: { pattern: 'helper' }, agent: agent(), parent: { token, host: undefined }, rootCallId: root })
       const notes = (decision: Decision): number => decision.additionalContexts?.filter(message => message.source.kind === 'dsh-app-codegraph').length ?? 0
       const count = (await statusRow(h.routes, cwd))?.usage.grepNotes
       const A = {}
@@ -238,8 +239,8 @@ describe('the search note and the request pack, wired', () => {
       // The next outer call starts with a fresh count, and a name the cap skipped has
       // not been "told about": the same session searches it again under a new call.
       const session = agent()
-      assert.equal(notes(await through(postExecute, { name: 'grep', arguments: { pattern: 'MAX_RETRIES' }, agent: session, parent: A, rootCallId: 'call-A' })), 0, 'call A is full')
-      assert.equal(notes(await through(postExecute, { name: 'grep', arguments: { pattern: 'MAX_RETRIES' }, agent: session, parent: {}, rootCallId: 'call-C' })), 1, 'a later call still tells the session')
+      assert.equal(notes(await through(postExecute, { name: 'grep', arguments: { pattern: 'MAX_RETRIES' }, agent: session, parent: { token: A, host: undefined }, rootCallId: 'call-A' })), 0, 'call A is full')
+      assert.equal(notes(await through(postExecute, { name: 'grep', arguments: { pattern: 'MAX_RETRIES' }, agent: session, parent: { token: {}, host: undefined }, rootCallId: 'call-C' })), 1, 'a later call still tells the session')
     })
 
     it('says nothing while the switch is off, and nothing for a project without a current graph', async () => {

@@ -71,14 +71,17 @@ export interface AdvancedModelsRemote {
     /** Remove one credential. */
     unset(ref: string): Promise<RemoteResult<void>>
   }
-  session: {
+  models: {
     /**
      * The LIVE model catalog: which models each route can actually serve right
      * now. This is the list the chat's model picker shows, so it is the only
      * honest source for "which model am I overriding" — the page's own store no
      * longer receives a per-provider model list (upstream removed it in 0.1.2).
+     *
+     * Under the `models` Remote namespace since 0.2.3-alpha.3, when it left the
+     * session controller (`session.modelCatalog` is no longer answered).
      */
-    modelCatalog(): Promise<RemoteResult<{
+    catalog(): Promise<RemoteResult<{
       readonly groups: readonly {
         readonly id: string
         readonly models: readonly { readonly id: string, readonly name?: string }[]

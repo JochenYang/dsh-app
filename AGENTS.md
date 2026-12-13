@@ -52,7 +52,8 @@ suite-only release keeps the kernel it already pins instead of following npm `ne
 
 Electron 44 + TypeScript 5.7 → CommonJS/ES2022 via `tsc`; electron-builder 26 packs NSIS (win) /
 dmg+zip (mac) / AppImage+deb (linux); esbuild 0.28 bundles the plugin halves; `npm` here, `pnpm`
-inside the harness checkout and the runtime assembly; Node 22+ (what CI runs).
+inside the harness checkout and the runtime assembly; Node 24.22.3+ (CI runs 24.22.3, which is
+also the Node `build-runtime.mjs` packs into the artifact — the 0.3.0 kernel's floor).
 
 `src/main/` is the shell (Electron main): boot and lifecycle, the kernel child (`server.ts`,
 `desktop-host.ts`), the window and its injected desktop chrome (`window.ts`), tray, updater, safe mode,

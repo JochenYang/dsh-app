@@ -42,8 +42,8 @@ function allSources(dir = srcDir): string[] {
 
 test('the destructive trash actions use the host dialog primitive', () => {
   const section = source('client/archives-section.tsx')
-  assert.match(section, /import \{[^}]*\bModal\b[^}]*\} from '@deepseek-ai\/dsh-client-ui-primitives'/s)
-  assert.match(section, /import \{[^}]*\bButton\b[^}]*\} from '@deepseek-ai\/dsh-client-ui-primitives'/s)
+  assert.match(section, /import \{[^}]*\bModal\b[^}]*\} from '@deepseek-ai\/dsh-client-ui-primitives\/client'/s)
+  assert.match(section, /import \{[^}]*\bButton\b[^}]*\} from '@deepseek-ai\/dsh-client-ui-primitives\/client'/s)
   // The dialog is a Modal, not a div dressed as one.
   assert.match(section, /<Modal\n/)
   // And no surface draws its own mask/elevation to fake a dialog.
@@ -81,8 +81,8 @@ test('the new inputs are the host controls, not hand-drawn ones', () => {
   const section = source('client/archives-section.tsx')
   // A checkbox and a switch come from the primitives package for the same reason a
   // dialog does: focus, keyboard and label semantics are the primitive's.
-  assert.match(section, /import \{[^}]*\bCheckbox\b[^}]*\} from '@deepseek-ai\/dsh-client-ui-primitives'/s)
-  assert.match(section, /import \{[^}]*\bSwitch\b[^}]*\} from '@deepseek-ai\/dsh-client-ui-primitives'/s)
+  assert.match(section, /import \{[^}]*\bCheckbox\b[^}]*\} from '@deepseek-ai\/dsh-client-ui-primitives\/client'/s)
+  assert.match(section, /import \{[^}]*\bSwitch\b[^}]*\} from '@deepseek-ai\/dsh-client-ui-primitives\/client'/s)
   // No hand-rolled checkmark or slider either.
   assert.doesNotMatch(section, /type="checkbox"/)
 })
@@ -114,7 +114,7 @@ test('source rule: a transient result is announced through the host toast primit
   // The same rule the dialogs follow: an announcement is `Toast`, and a banner of
   // this page's own would get the tokens right and the fade, layering and portal
   // wrong.
-  assert.match(section, /import \{[^}]*\bToast\b[^}]*\} from '@deepseek-ai\/dsh-client-ui-primitives'/s)
+  assert.match(section, /import \{[^}]*\bToast\b[^}]*\} from '@deepseek-ai\/dsh-client-ui-primitives\/client'/s)
   assert.match(section, /<Toast\n/)
   assert.doesNotMatch(section, /dshar_(toast|banner)/)
   // A repeated sentence has to replay, or the second show inherits the first

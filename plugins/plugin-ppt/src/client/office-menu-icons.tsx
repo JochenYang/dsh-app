@@ -17,7 +17,7 @@
 
 import type { ReactElement } from 'react'
 import type { OfficeMenuIconKind } from './office-menu.ts'
-import { FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives'
+import { FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** The menu's icon contract: one optional pixel size, nothing else. */
 export interface OfficeMenuIconProps {
@@ -32,10 +32,12 @@ export interface OfficeMenuIconProps {
  * per render would remount the SVG on every keystroke.
  */
 const GLYPHS: Readonly<Record<OfficeMenuIconKind, (props: OfficeMenuIconProps) => ReactElement>> = {
+  // The unified `office` skill reads and writes Word, Excel and PowerPoint
+  // files; the Word glyph is the one of the three that stands for "an Office
+  // document" rather than for one format this row no longer names.
   word: props => <FileTypeIcon kind="word" size={props.size} />,
   pdf: props => <FileTypeIcon kind="pdf" size={props.size} />,
   ppt: props => <FileTypeIcon kind="ppt" size={props.size} />,
-  excel: props => <FileTypeIcon kind="excel" size={props.size} />,
 }
 
 /** Resolve the glyph for one row kind. */

@@ -11,23 +11,42 @@
 //
 // Per-plugin build.mjs files are thin wrappers around buildDual /
 // buildHostOnly below; only the plugin id and the small option deltas
-// (css bundling, cordis externality, extra externals, host target)
-// live in the wrapper.
+// (css bundling, cordis externality, extra externals, host target, and the
+// framework packages the client half must bundle instead of externalize) live
+// in the wrapper.
 //
 // Run from the dsh-app root (esbuild resolves out of dsh-app/node_modules):
 //   node plugins/plugin-<name>/build.mjs
 import { build } from 'esbuild'
 import { join } from 'node:path'
 
+/** A package name as an exact regex (the dots and slashes are literal). */
+function escapeRegExp(spec) {
+  return spec.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
 // esbuild plugin marking every framework import external: the composed
 // loader's module table answers these specifiers at runtime, so inlining
 // them would duplicate runtime instances (cordis, react) or require a
 // specifier the table cannot answer.
-export function externalFramework(extraFilters = [], withCordis = true) {
+//
+// `inline` names the exceptions. The browser module table answers only the
+// packages a Web composition materialized; a `require` for any OTHER
+// `@deepseek-ai/*` specifier throws `missed the module table` at load. A
+// package this suite uses that is not in the table therefore has to travel
+// inside the bundle — the kernel does the same through its own inline list.
+// Only the entry named here (and its subpaths) is bundled; everything else
+// under `@deepseek-ai/` stays external, and its own dependencies (which are
+// not framework packages) are bundled by esbuild's default resolution.
+export function externalFramework(extraFilters = [], withCordis = true, inline = []) {
+  const inlineFilters = inline.map((spec) => new RegExp(`^${escapeRegExp(spec)}(?:/|$)`, 'u'))
   return {
     name: 'external-framework',
     setup(b) {
-      b.onResolve({ filter: /^@deepseek-ai\// }, (a) => ({ path: a.path, external: true }))
+      b.onResolve({ filter: /^@deepseek-ai\// }, (a) => {
+        if (inlineFilters.some((re) => re.test(a.path))) return null
+        return { path: a.path, external: true }
+      })
       if (withCordis) {
         b.onResolve({ filter: /^@cordisjs\// }, (a) => ({ path: a.path, external: true }))
       }
@@ -93,12 +112,14 @@ export async function buildClient(here, id, options = {}) {
 }
 
 // Standard dual-face plugin: host half + browser half.
-// Options: { cordis, css, extra, hostTarget } - see externalFramework.
+// Options: { cordis, css, svg, extra, hostTarget, inline } - see externalFramework.
+// `inline` applies to the CLIENT half only: the host half resolves every
+// framework package from the profile's node_modules at load time, where
+// nothing is missing.
 export async function buildDual(here, id, options = {}) {
-  const { cordis = true, css = false, svg = false, extra = [], hostTarget = 'node20' } = options
-  const external = externalFramework(extra, cordis)
-  await buildHost(here, { target: hostTarget, external })
-  await buildClient(here, id, { css, svg, external })
+  const { cordis = true, css = false, svg = false, extra = [], hostTarget = 'node20', inline = [] } = options
+  await buildHost(here, { target: hostTarget, external: externalFramework(extra, cordis) })
+  await buildClient(here, id, { css, svg, external: externalFramework(extra, cordis, inline) })
   console.log('built ' + id + ': lib/index.js + lib/client.js')
 }
 

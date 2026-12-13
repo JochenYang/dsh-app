@@ -69,7 +69,7 @@ test('the note is the host Toast, not a hand-rolled overlay', () => {  // The ou
     fileURLToPath(new URL('../src/client/recall-note-host.tsx', import.meta.url)),
     'utf8',
   )
-  assert.match(host, /import \{ IconWarningOutlineRegular, Toast \} from '@deepseek-ai\/dsh-client-ui-primitives'/)
+  assert.match(host, /import \{ IconWarningOutlineRegular, Toast \} from '@deepseek-ai\/dsh-client-ui-primitives\/client'/)
   assert.match(host, /<Toast/)
   // Anchored where the kernel anchors its own refusal, so it lands beside the
   // input box rather than over it.

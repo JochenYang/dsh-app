@@ -43,9 +43,9 @@
 
 import { useState } from 'react'
 import type { ReactElement } from 'react'
-import { IconPlusOutlineRegular, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconPlusOutlineRegular, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SidebarPanelActionsOwnerProps } from '@deepseek-ai/dsh-client-ui-sidebar/client'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { WORKBENCH_SKILL_NAME } from '../contract.ts'
 import type { CreateCreatorSession } from './create.ts'
 import type { WorkbenchEntryProblem } from './entry.ts'

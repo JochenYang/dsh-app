@@ -32,13 +32,15 @@
  *   slots        every client slot id we register still exists in the target
  *   overlay      every loader row this repo patches still exists upstream, and
  *                our insert ids do not collide with a row the line added
- *   skill-office the skill names `build-runtime.mjs` and the shell mirror vs the
+ *   skill-office every KERNEL office skill the composer's `/` menu names vs the
  *                target package's own list
  *   services     a host service id we reach through ctx.<id> that the target
  *                renamed or removed (the host-side twin of a slot)
  *   payload      (npm targets) which packages changed at all, and how much
  *   deps         a transitive package the target now pins at a version this
  *                tree does not bundle (the zod 4.6.6 case)
+ *   office-kit   the LibreOffice kit the build forces (`DESKTOP_OFFICE_KIT_VERSION`)
+ *                vs the one the target's office provider is built against
  *   peers        a sibling package the target declares as a peer that our
  *                install (`--legacy-peer-deps`) will not put on disk
  *
@@ -77,7 +79,7 @@ import { fileURLToPath } from 'node:url'
 import semver from 'semver'
 import { installedKernelPackages, pluginDirs } from './lib/kernel-exports.mjs'
 import { removeTree } from './lib/remove-tree.mjs'
-import { followedSpec } from './kernel-line.mjs'
+import { DESKTOP_OFFICE_KIT_VERSION, followedSpec } from './kernel-line.mjs'
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 
@@ -305,6 +307,7 @@ async function npmTarget(version) {
   const wanted = new Set([
     ...ourImports(root).keys(),
     '@deepseek-ai/dsh',
+    '@deepseek-ai/dsh-office-kit',
     '@deepseek-ai/dsh-skill-office',
     '@deepseek-ai/dsh-base',
     '@deepseek-ai/dsh-web-app',
@@ -461,10 +464,16 @@ function targetFacade(state) {
       const dsh = (state.index.get('@deepseek-ai/dsh') ?? state.index.get('dsh'))?.manifest?.engines?.node
       if (typeof dsh === 'string') return dsh
       // `@deepseek-ai/dsh` is the CLI, which this repository does not depend on
-      // (the runtime carries it). Every kernel package of a line declares the
-      // same floor, so the first one that states it is the line's answer.
-      const floors = [...state.index.values()]
-        .map((pkg) => pkg.manifest?.engines?.node)
+      // (the runtime carries it). Fall back to the kernel packages themselves —
+      // ONLY `@deepseek-ai/dsh*`, never a vendor or platform package: measured
+      // on 0.3.0-rc.1, the published kernel packages declare no `engines` at all
+      // while a vendored stub (`libreoffice-kit`) declares `>=22.19.0`, so an
+      // unfiltered scan answered 22.19.0 for a line whose real floor is
+      // `^24.22.3 || >=26.13.1` — a note that could never catch a too-low CI
+      // Node. The highest `dsh*` floor is the line's answer when one is stated.
+      const floors = [...state.index.entries()]
+        .filter(([name]) => /^@deepseek-ai\/dsh(?:-|$)/u.test(name))
+        .map(([, pkg]) => pkg.manifest?.engines?.node)
         .filter((node) => typeof node === 'string')
         .map((node) => ({ node, major: Number.parseInt(/(\d+)/u.exec(node)?.[1] ?? '0', 10) }))
         .sort((a, b) => b.major - a.major)
@@ -1078,33 +1087,44 @@ function checkOverlay(target, findings) {
     `target bundles carry ${String(upstream.size)} rows`)
 }
 
-/** 7. skill-office: the two lists in this repo must match the package's own. */
+/**
+ * 7. skill-office: every KERNEL office skill the `/` menu names exists on the target line.
+ *
+ * The menu table is the one place left in this repository that names a kernel
+ * office skill: the build stopped staging the skills (nothing read the copy)
+ * and the shell dropped its own list. Its rows also name this suite's own
+ * skills (`dsh-pdf`, `dsh-ppt`), which are not the kernel's to ship, so only
+ * the kernel's `office*` family is compared — and in one direction: a row that
+ * names a skill the line does not carry invokes nothing, while a kernel skill
+ * the menu simply does not list is a product choice, not a break.
+ */
 function checkSkillOffice(target, findings) {
   const upstream = target.skillNames()
   if (upstream === null) {
     findings.note('skill-office', 'skipped', 'the target does not ship @deepseek-ai/dsh-skill-office, or its list is unreadable')
     return
   }
-  const mirrors = ['scripts/build-runtime.mjs', 'src/main/desktop-host.ts']
-  let found = 0
-  for (const file of mirrors) {
-    const full = path.join(root, file)
-    if (!existsSync(full)) continue
-    const block = /OFFICE_SKILL_NAMES\s*=\s*\[([\s\S]*?)\]/u.exec(readFileSync(full, 'utf8'))
-    // A file that no longer mirrors the list is not a defect: the mirror moves
-    // with the code that needs it. Only a TOTAL absence is worth a note.
-    if (block === null) continue
-    found += 1
-    const listed = [...block[1].matchAll(/'([^']+)'/gu)].map((match) => match[1])
-    const missing = upstream.filter((name) => !listed.includes(name))
-    const extra = listed.filter((name) => !upstream.includes(name))
-    if (missing.length === 0 && extra.length === 0) continue
-    findings.blocker('skill-office', file,
-      `upstream: ${upstream.join(', ')} | missing here: ${missing.join(', ') || '-'} | extra here: ${extra.join(', ') || '-'}`,
-      'both copies refuse at build or boot; move them together with the line')
+  const file = 'plugins/plugin-ppt/src/client/office-menu.ts'
+  const full = path.join(root, file)
+  if (!existsSync(full)) {
+    findings.note('skill-office', 'skipped', `${file} is not in this repository`)
+    return
   }
-  if (found === 0) findings.note('skill-office', 'no mirror found', 'no OFFICE_SKILL_NAMES list in this repository any more')
-  else findings.note('skill-office', `${String(upstream.length)} upstream skill(s) × ${String(found)} mirror(s)`, upstream.join(', '))
+  const listed = [...readFileSync(full, 'utf8').matchAll(/skill:\s*'([^']+)'/gu)]
+    .map((match) => match[1])
+    .filter((name) => name === 'office' || name.startsWith('office-'))
+  if (listed.length === 0) {
+    findings.note('skill-office', 'no kernel office skill named', `${file} names none`)
+    return
+  }
+  const extra = listed.filter((name) => !upstream.includes(name))
+  if (extra.length > 0) {
+    findings.blocker('skill-office', file,
+      `upstream: ${upstream.join(', ')} | named here but not shipped: ${extra.join(', ')}`,
+      'the menu row would invoke a skill that does not exist; move it with the line')
+    return
+  }
+  findings.note('skill-office', `${String(upstream.length)} upstream skill(s), ${String(listed.length)} named by the menu`, upstream.join(', '))
 }
 
 /**
@@ -1282,6 +1302,38 @@ function checkDeps(target, imports, findings) {
     }
   }
   findings.note('deps', `${String(judged)} mismatched pin(s)`, judged === 0 ? 'every exact pin the target makes matches this tree' : 'see above')
+}
+
+/**
+ * 9. office-kit: the LibreOffice kit this build pins vs the one the target's
+ * office provider is built against.
+ *
+ * `DESKTOP_OFFICE_KIT_VERSION` is a single hand-kept number (`kernel-line.mjs`),
+ * and the assembly OVERRIDES the kit to it. Nothing else in the build compares
+ * it with the line: when upstream moved the pin 0.2.3 → 0.2.4 → 0.2.5 across
+ * the 0.2.3/0.3.0 alphas, this tree kept forcing 0.2.3 under a provider that
+ * declares 0.2.5 — a mismatch the type gate cannot see, because the provider
+ * resolves the kit at first use. The pin also names the office PAYLOAD version
+ * every install then has to download, so the drift would have shipped an
+ * engine the provider was not built for.
+ *
+ * @param {object} target - the target facade.
+ * @param {Findings} findings - the report.
+ */
+function checkOfficeKit(target, findings) {
+  const provider = target.packageOf('@deepseek-ai/dsh-office-kit')?.manifest
+  const declared = provider?.dependencies?.['@deepseek-ai/libreoffice-kit']
+  if (typeof declared !== 'string' || !/^\d+\.\d+\.\d+$/u.test(declared)) {
+    findings.note('office-kit', 'skipped', 'the target carries no @deepseek-ai/dsh-office-kit with an exact libreoffice-kit pin')
+    return
+  }
+  if (declared === DESKTOP_OFFICE_KIT_VERSION) {
+    findings.note('office-kit', declared, 'the build pins the kit the target office provider is built against')
+    return
+  }
+  findings.blocker('office-kit', '@deepseek-ai/libreoffice-kit',
+    `target's provider pins ${declared}; DESKTOP_OFFICE_KIT_VERSION is ${DESKTOP_OFFICE_KIT_VERSION}`,
+    'move the pin with the line (scripts/kernel-line.mjs), and mind its two-step order: the office payload that names the new kit is published with the runtime, and only then can an install require it')
 }
 
 /** The version of a package anywhere in this repository's own trees. */
@@ -1526,6 +1578,7 @@ async function main() {
   checkPeers(target, baseline, imports, findings)
   checkServices(target, baseline, findings)
   checkDeps(target, imports, findings)
+  checkOfficeKit(target, findings)
   checkPayload(target, findings)
 
   if (options.json) {

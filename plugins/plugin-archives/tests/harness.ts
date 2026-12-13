@@ -162,7 +162,7 @@ export async function fixture(input: {
     } as unknown as ArchiveRoutesOptions['persistence'],
     registry: input.registry ?? (made.registry as unknown as ArchiveRoutesOptions['registry']),
     sessions: undefined,
-    projectionCache: undefined,
+    projections: undefined,
     trashRoot,
     projCacheDir,
     activity: input.activity ?? (async () => []),

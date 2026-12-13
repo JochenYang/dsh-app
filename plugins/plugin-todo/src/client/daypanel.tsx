@@ -18,7 +18,7 @@
 
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { Button, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DayGroup } from './daydata.ts'
 import { partsOf } from './format.ts'
 import { ReminderPicker } from './reminder.tsx'

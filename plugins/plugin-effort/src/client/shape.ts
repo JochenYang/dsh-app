@@ -24,7 +24,7 @@
  * @module @dsh-app/plugin-effort/client/shape
  */
 
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { trackModeOf, type EffortState } from './levels.ts'
 import { NS, type EffortKey } from './locales.ts'
 

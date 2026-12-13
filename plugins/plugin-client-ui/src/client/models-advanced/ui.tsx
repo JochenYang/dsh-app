@@ -17,7 +17,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { formatCapacity, parseCapacity, parseHeaders, readHeaders } from './fields.ts'
 import type { HeaderRow } from './fields.ts'
 import { messageText } from './messages.ts'

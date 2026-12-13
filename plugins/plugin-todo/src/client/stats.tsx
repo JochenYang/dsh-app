@@ -14,7 +14,7 @@
 
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives'
+import { SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DayIndex } from './daydata.ts'
 import { MonthFace } from './month.tsx'
 import type { Translate } from './translate.ts'

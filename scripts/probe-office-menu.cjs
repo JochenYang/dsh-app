@@ -6,7 +6,7 @@
  * Why this cannot be a static check. `npm run check:slots` proves the
  * registrations resolve and the plugin suites prove the data table and the codec
  * — neither drives a browser. What none of them can see is the part the user
- * actually gets: whether the four rows RENDER, whether the menu puts this group
+ * actually gets: whether the three rows RENDER, whether the menu puts this group
  * between the command and skill groups, whether a click lands a real chip in a
  * real editor, and whether the token that chip submits is the one the host's
  * pre-step boundary consumes. Those are facts about a rendered DOM and a live
@@ -22,12 +22,12 @@
  *
  *   A0    the client bundle was SERVED — the fact behind every DOM assertion
  *   A1    typing `/` opens the menu, the 办公 section heading is rendered, and
- *         the group holds exactly four rows, each with a glyph, its localized
+ *         the group holds exactly three rows, each with a glyph, its localized
  *         name and a one-line description
- *   A2    the four rows are CONTIGUOUS and sit before the kernel's 技能 group
+ *   A2    the three rows are CONTIGUOUS and sit before the kernel's 技能 group
  *         (whose name comes from the kernel's own dictionary, not from a guess)
- *   A3    clicking 文档 lands a chip: the editor reports the token
- *         `/office-docx`, and the chip is one node (Backspace removes it whole)
+ *   A3    clicking Office 文档 lands a chip: the editor reports the token
+ *         `/office`, and the chip is one node (Backspace removes it whole)
  *   A4    the same token typed by hand is rendered as the kernel's OWN skill
  *         chip in the sent message — the invariant that keeps the menu's alias
  *         and the working gesture the same string
@@ -88,15 +88,14 @@ const PPT_BUILD = 'node plugins/plugin-ppt/build.mjs'
 
 /** The group's own copy, taken from `src/client/locales.ts` (zh is the source of truth). */
 const ZH_SECTION = '办公'
-const ZH_LABELS = ['文档', 'PDF 文档', '演示文稿', '电子表格']
+const ZH_LABELS = ['Office 文档', 'PDF 文档', '演示文稿']
 const ZH_DESCRIPTIONS = [
-  '创建、读取、编辑和校验 DOCX 文档',
+  '创建、读取、编辑和校验 Word、Excel、PowerPoint 文件',
   '读取已有 PDF，或渲染出规范排版的 PDF',
   '逐页写作工程，导出可编辑 PPTX',
-  '创建、读取、编辑和校验 XLSX 工作簿',
 ]
 /** The skill each row invokes, in the same order. */
-const SKILLS = ['office-docx', 'dsh-pdf', 'dsh-ppt', 'office-xlsx']
+const SKILLS = ['office', 'dsh-pdf', 'dsh-ppt']
 /** The kernel's own skill group title (`slash.menu` zh dictionary). */
 const KERNEL_SKILL_GROUP = '技能'
 /** The kernel's own command group title. */
@@ -145,7 +144,7 @@ async function assertProbeInputs() {
  * `@dsh-app` scopes. The shared link alone leaves the UI silently vanilla
  * (`plugins/AGENTS.md` §6), so both scopes are asserted.
  */
-function prepareHome() {
+function prepareHome(resolvedRuntimeDir) {
   const profileDir = path.join(dshHome, 'profiles', 'dsh-app')
   mkdirSync(profileDir, { recursive: true })
   writeFileSync(path.join(profileDir, 'package.json'), `${JSON.stringify({
@@ -192,7 +191,11 @@ function prepareHome() {
     },
   }, undefined, 2)}\n`)
 
-  const suiteSource = path.join(runtimeDir, 'app', 'node_modules', '@dsh-app')
+  // The tree resolveRuntime ANSWERED — not this probe's own extraction slot.
+  // With `--tgz` the two are the same path; with `--kernel <dir>` only the
+  // resolved one exists, and reading the slot refused a real kernel as
+  // "carries no @dsh-app scope" (measured 2026-12-13 on an rc.1 tree).
+  const suiteSource = path.join(resolvedRuntimeDir, 'app', 'node_modules', '@dsh-app')
   if (!existsSync(suiteSource)) throw new Error(`the runtime tree carries no @dsh-app scope: ${suiteSource}`)
   const shipped = readdirSync(suiteSource)
   const sources = shipped
@@ -409,7 +412,7 @@ const SENT_MESSAGE_SNAP = `(function () {
   var chips = Array.prototype.slice.call(document.querySelectorAll('[class*="referenceChip"], [data-reference-kind], button[aria-label*="dsh-"], span[title^="/"]'))
   var text = document.body.innerText
   return {
-    bodyHasToken: text.indexOf(${JSON.stringify('/office-docx')}) >= 0,
+    bodyHasToken: text.indexOf(${JSON.stringify('/office')}) >= 0,
     chipCandidates: chips.slice(0, 10).map(function (el) {
       return { tag: el.tagName, text: (el.innerText || '').slice(0, 40), title: el.getAttribute('title') }
     }),
@@ -489,7 +492,7 @@ async function run() {
   const runtimeDirResolved = runtime.dir
 
   if (existsSync(dshHome)) await removeTree(dshHome)
-  const home = prepareHome()
+  const home = prepareHome(runtimeDirResolved)
 
   console.log(`app locale     : ${app.getLocale()}`)
   console.log(`runtime        : ${runtimeDirResolved} (${runtime.source})`)
@@ -628,8 +631,8 @@ async function run() {
     const officeRows = menu.rows.filter(row => ZH_LABELS.includes(row.name))
     check('A1 the menu opened with a readable listbox label', menu.open === true && typeof menu.ariaLabel === 'string',
       JSON.stringify(menu.ariaLabel))
-    check('A1 exactly four Office rows render', officeRows.length === 4, `${String(officeRows.length)} row(s): ${JSON.stringify(officeRows.map(r => r.name))}`)
-    check('A1 the four rows are 文档 / PDF 文档 / 演示文稿 / 电子表格 in that order',
+    check('A1 exactly three Office rows render', officeRows.length === ZH_LABELS.length, `${String(officeRows.length)} row(s): ${JSON.stringify(officeRows.map(r => r.name))}`)
+    check('A1 the three rows are Office 文档 / PDF 文档 / 演示文稿 in that order',
       JSON.stringify(officeRows.map(row => row.name)) === JSON.stringify(ZH_LABELS),
       JSON.stringify(officeRows.map(row => row.name)))
     check('A1 every Office row carries a glyph', officeRows.every(row => row.hasGlyph === true && row.glyphPaths > 0),
@@ -648,9 +651,9 @@ async function run() {
     // ------------------------------------------------------------------ A2
     const order = menu.groupOrder
     const firstOffice = order.findIndex(entry => entry.kind === 'option' && ZH_LABELS.some(label => entry.text.startsWith(label)))
-    const officeBlock = order.slice(firstOffice, firstOffice + 4)
-    check('A2 the four Office rows are CONTIGUOUS in render order',
-      officeBlock.length === 4 && officeBlock.every(entry => entry.kind === 'option')
+    const officeBlock = order.slice(firstOffice, firstOffice + ZH_LABELS.length)
+    check('A2 the three Office rows are CONTIGUOUS in render order',
+      officeBlock.length === ZH_LABELS.length && officeBlock.every(entry => entry.kind === 'option')
       && ZH_LABELS.every((label, index) => officeBlock[index].text.startsWith(label)),
       JSON.stringify(officeBlock.map(entry => entry.text)))
     const skillHeadingAt = order.findIndex(entry => entry.text === KERNEL_SKILL_GROUP)
@@ -662,9 +665,9 @@ async function run() {
       commandHeadingAt === -1 || commandHeadingAt < firstOffice,
       `指令 at ${String(commandHeadingAt)}, office at ${String(firstOffice)}`)
 
-    step('A3 — pick 文档 and read the chip')
+    step('A3 — pick Office 文档 and read the chip')
     // ------------------------------------------------------------------ A3
-    section('A3 — click 文档', await evalIn(clickOfficeRow('文档')))
+    section('A3 — click Office 文档', await evalIn(clickOfficeRow(ZH_LABELS[0])))
     await sleep(800)
     const afterPick = await evalIn(COMPOSER_SNAP)
     section('A3 — composer after the pick', afterPick)
@@ -679,10 +682,10 @@ async function run() {
       pickedChip.chipCount === 1 && pickedChip.sources[0] === 'dsh-office-menu',
       JSON.stringify(pickedChip))
     check('A3 the chip carries the literal skill token as its clipboard projection',
-      JSON.stringify(pickedChip.titles) === JSON.stringify(['/office-docx']),
+      JSON.stringify(pickedChip.titles) === JSON.stringify(['/' + SKILLS[0]]),
       JSON.stringify(pickedChip.titles))
     check('A3 the chip shows its localized format label',
-      JSON.stringify(pickedChip.labels) === JSON.stringify(['文档']),
+      JSON.stringify(pickedChip.labels) === JSON.stringify([ZH_LABELS[0]]),
       JSON.stringify(pickedChip.labels))
     // The chip is editor state: one Backspace deletes it whole. A plain-text
     // token would take eleven. The caret is placed through the EDITOR's own
@@ -734,7 +737,7 @@ async function run() {
       && chipFacts.chips[0].keyboardSelectable === false,
       JSON.stringify(chipFacts))
     check('A3 the chip’s text content is the whole token as one string',
-      chipFacts.chipCount === 1 && chipFacts.chips[0].textContent === '/office-docx',
+      chipFacts.chipCount === 1 && chipFacts.chips[0].textContent === '/' + SKILLS[0],
       JSON.stringify(chipFacts.chips === undefined ? chipFacts : chipFacts.chips[0]))
 
     step('A5 — capsule coexistence')
@@ -769,8 +772,8 @@ async function run() {
     // `section` collapse into one title) while doubling the rows. The SOURCE of
     // each row is the stronger read — one registration means one source name.
     const officeRowsAgain = menuAgain.rows.filter(row => ZH_LABELS.includes(row.name))
-    check('A5 the Office group still has exactly four rows after a capsule toggle',
-      officeRowsAgain.length === 4,
+    check('A5 the Office group still has exactly three rows after a capsule toggle',
+      officeRowsAgain.length === ZH_LABELS.length,
       JSON.stringify(officeRowsAgain.map(row => row.name)))
     check('A5 every Office row comes from ONE registration (one source name)',
       new Set(officeRowsAgain.map(row => row.source.split('-').slice(0, -1).join('-'))).size === 1,

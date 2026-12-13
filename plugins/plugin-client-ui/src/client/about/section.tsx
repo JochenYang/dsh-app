@@ -28,8 +28,8 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
-import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { fetchAboutInfo, startAboutAction, type AboutAction, type AboutInfo } from './api.ts'
 import { noticeText } from '../diagnostics/api.ts'
 import type { RouteNotice } from '../diagnostics/api.ts'

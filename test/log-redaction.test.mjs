@@ -47,6 +47,18 @@ test('redact keeps the key name and drops the value in every shape we see', () =
   assert.equal(redact("{'set-cookie': 'sid=abc; Path=/'}"), "{'set-cookie': '[redacted]'}")
   // The bare rule must not eat the line break and the next line.
   assert.equal(redact('set-cookie: sid=1\nnext line kept'), 'set-cookie: [redacted]\nnext line kept')
+  // The shell's own session cookie: since 0.2.3-alpha.1 its value IS the
+  // startup secret the child's verifier matches, and it travels in a plain
+  // `cookie:` request header. Neither the name nor the value resembles any key
+  // the rules above key on, so a child echoing its request headers used to keep
+  // it verbatim.
+  assert.equal(
+    redact('cookie: dsh-desktop-session=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'),
+    'cookie: dsh-desktop-session=[redacted]',
+  )
+  assert.equal(redact('dsh-desktop-session=abc-DEF_123'), 'dsh-desktop-session=[redacted]')
+  // The older line's token cookie, same material under another name.
+  assert.equal(redact('cookie: dsh-auth-1f2e3d=opaque-value; Path=/'), 'cookie: dsh-auth-1f2e3d=[redacted]; Path=/')
   // A bearer token carries no key name at all.
   assert.equal(redact('Authorization failed for bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N'), 'Authorization failed for bearer [redacted]')
   // A JWT, the bearer token's encoded form, with no key name in sight.

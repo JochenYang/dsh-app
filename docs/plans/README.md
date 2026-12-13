@@ -18,7 +18,8 @@
 | [kernel-0.2.2-rc.3-upgrade.md](kernel-0.2.2-rc.3-upgrade.md) | 0.2.2-rc.3 跟随：侧边栏 HOC 座位、引擎私有依赖漏裁 |
 | [kernel-0.2.2-rc.4-upgrade.md](kernel-0.2.2-rc.4-upgrade.md) | 0.2.2-rc.4 补丁跟随：两个客户端包的内部改动，无适配 |
 | [kernel-0.2.2-rc.5-upgrade.md](kernel-0.2.2-rc.5-upgrade.md) | 0.2.2-rc.5 补丁跟随：dsh-web 等内部改动，无适配 |
-| [kernel-0.3.0-alpha.1-preflight.md](kernel-0.3.0-alpha.1-preflight.md) | 0.3.0 预适配：私有宿主握手、单一 office 技能、共享搜索过滤器；alpha.2 增量（Node 24.22.3 下限、cordis 4.2 预发布）；alpha.3 增量（React 19、`/client` 动态包、bundle 行包解析）；alpha.4 增量（session 数据层拆分、projection cache 读面删除、三条新 peer）；0.3.0-alpha.1 增量（exec-host 改名、`desktopFiles`/`models` Remote、`exec.parent` 变对象）；本轮不升线（planned） |
+| [kernel-0.3.0-alpha.1-preflight.md](kernel-0.3.0-alpha.1-preflight.md) | 0.3.0 预适配：私有宿主握手、单一 office 技能、共享搜索过滤器；alpha.2 增量（Node 24.22.3 下限、cordis 4.2 预发布）；alpha.3 增量（React 19、`/client` 动态包、bundle 行包解析）；alpha.4 增量（session 数据层拆分、projection cache 读面删除、三条新 peer）；0.3.0-alpha.1 增量（exec-host 改名、`desktopFiles`/`models` Remote、`exec.parent` 变对象）（superseded，已在 rc.1 上执行） |
+| [kernel-0.3.0-rc.1-upgrade.md](kernel-0.3.0-rc.1-upgrade.md) | 0.2.2-rc.5 → 0.3.0-rc.1 换线：壳层下发启动凭据、办公技能并为一个、会话数据层与三处 Remote/字段改名；执行时另发现 kit 钉版 0.2.5、主运行时 Node、swarm 能力标志与两处导出门禁失明 |
 | [memory-ability-upgrade.md](memory-ability-upgrade.md) | 记忆能力增强：每轮可见的卡片正文、召回回退、整理器诊断与删除保护 |
 | [office-slash-entry.md](office-slash-entry.md) | Office 套件的 `/` 入口 |
 | [plugin-codegraph.md](plugin-codegraph.md) | plugin-codegraph：图谱、三个阶段与三个模型工具 |

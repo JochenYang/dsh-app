@@ -19,7 +19,7 @@
  */
 
 import type { HostConnectionFetch } from '@deepseek-ai/dsh-client-connection'
-import type { DirectoryPicker, NativeSeams, SessionOpener } from '../src/native-actions.ts'
+import type { DesktopFilesLike, DirectoryPicker, NativeSeams } from '../src/native-actions.ts'
 import { registerDesktopRoutes } from '../src/routes.ts'
 
 /** JSON answer shape used by these routes. */
@@ -44,9 +44,9 @@ export interface Host {
   close(): Promise<void>
 }
 
-/** Kernel seams a suite can expose (a fake `ctx.sessionController` / `ctx.directoryPicker`). */
+/** Kernel seams a suite can expose (a fake `ctx.desktopFiles` / `ctx.directoryPicker`). */
 export interface FakeNativeSeams {
-  readonly opener?: SessionOpener
+  readonly opener?: DesktopFilesLike
   readonly picker?: DirectoryPicker
 }
 

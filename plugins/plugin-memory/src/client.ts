@@ -14,7 +14,7 @@ import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // this compilation unit.
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the locale runtime's Context merge (ctx.locale).
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { MemorySection } from './client/memory-section.tsx'
@@ -26,7 +26,7 @@ import { adoptStyles } from './client/styles.ts'
 // `ctx.locale.register`/`bind` key-checked — a key missing from (or extra in)
 // either dictionary of the pair fails this package's typecheck, and the same
 // union constrains the page's `t` seat.
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Memory settings-page copy. */
     [NS]: MemoryKey

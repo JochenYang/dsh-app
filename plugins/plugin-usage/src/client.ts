@@ -19,7 +19,7 @@ import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: pulls this tab's SlotMap entry (declared by the section owner)
 // and the slot utility prop faces into this compilation unit.
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the locale runtime's Context merge (ctx.locale).
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { UsageSection } from './client/usage-section.tsx'
@@ -32,7 +32,7 @@ import { adoptStyles } from './client/styles.ts'
 // `ctx.locale.register`/`bind` key-checked — a key missing from (or extra in)
 // either dictionary of the pair fails this package's typecheck, and the same
 // union constrains the page's `t` seat.
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Copy of the usage page: cards, heatmap, trend chart, model table. */
     [USAGE_NS]: UsageKey

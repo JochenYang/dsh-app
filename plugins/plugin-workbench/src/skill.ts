@@ -74,7 +74,7 @@ description: Register a card into the DSH APP workbench, with an optional page o
 
 The DSH APP workbench is a container page: a grid of cards, one per domain, and one page behind each card. A plugin joins it by registering into the container's two seats. Everything else about the container is not yours to change.
 
-THE WHOLE CONTRACT IS IN THIS DOCUMENT. The container declares its two seats, and both declarations are reproduced below in full and verbatim. There is no source tree to open and no file to go and find: this skill is installed beside the application, which ships as built output — searching the disk for these seats returns either nothing or a build artefact. If you need to read a runtime SERVICE, \`cordis_inspect_list\` and \`cordis_inspect_query\` are the tools; they will not have the seats, because the seats are the block below.
+THE WHOLE CONTRACT IS IN THIS DOCUMENT. The container declares its two seats, and both declarations are reproduced below in full and verbatim. There is no source tree to open and no file to go and find: this skill is installed beside the application, which ships as built output — searching the disk for these seats returns either nothing or a build artefact. If you need to read a runtime SERVICE, \`cordis_inspect\` is the tool: called with no arguments it returns the provider catalog, and \`cordis_inspect({ query: { platform, provider, method, input } })\` selects one provider method. It will not have the seats, because the seats are the block below.
 
 WHAT THIS SKILL DOES NOT COVER. Packaging and mounting a dynamic plugin, a plugin's own storage, and its host route are outside this one, and each of the three has a named answer in the section of that name below. Read that section before you go looking for anything else; it is short, and it exists because two measured sessions spent their first forty to fifty tool calls reading build files and unrelated repositories instead of writing the card.
 
@@ -90,7 +90,7 @@ Both are root-scoped: a card exists before any conversation does, so a card must
 The seats are DECLARED by the container; a card only fills them. The block below is that declaration, wrapping itself in \`declare module\` so it can be pasted into your plugin's client module as-is. Copy it unchanged:
 
 \`\`\`ts
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   // BEGIN workbench-card-slot — a domain card repeats this block VERBATIM.
   // The suite ships no shared package and this plugin publishes no types, so a
   // card has nothing to import: the declaration and the owner-props interface
@@ -156,7 +156,7 @@ Nothing else needs copying: between the declaration above and these two calls, t
 
 This skill owns THE SEATS, and only the seats. Three things a working card usually needs sit outside it, and each has an answer that does not involve reading a source tree:
 
-- **Packaging and mounting a dynamic plugin** — how the bundle is built, which file declares it, what the loader mounts — belongs to the \`cordis-plugin-development\` skill. Load that one for it, and use \`cordis_inspect_list\` / \`cordis_inspect_query\` for the live picture. Do not reverse-engineer the shape from the running application's own build files.
+- **Packaging and mounting a dynamic plugin** — how the bundle is built, which file declares it, what the loader mounts — belongs to the \`cordis-plugin-development\` skill. Load that one for it, and use \`cordis_inspect\` for the live picture. Do not reverse-engineer the shape from the running application's own build files.
 - **A plugin's own data** goes under \`$DSH_HOME/storages/<plugin-name>/\`: one JSON file per plugin is the usual shape, written atomically — a temporary file in the same directory, then a rename over the target — so a crash leaves the old file or the new one, never half of either.
 - **A host route** is registered with \`ctx.connection.fetch.register\` and answers under \`/api/plugins/<your-plugin-id>/<name>\` — choose a stable segment of your own. The carrier reserves only the \`/api\` base; \`dsh-app\` is the installed suite's own scope and is NOT a requirement for you. You do not open a port or run a server of your own: the connection carrier applies the host and origin fence plus browser authentication before your handler runs, and only GET, HEAD and POST are admitted.
 
@@ -169,7 +169,7 @@ The workbench's first domain is the task board, \`plugin-todo\`, and a working c
 
 ## Do not go hunting on disk
 
-A Creator session runs in whatever folder the user opened, which is usually not the application's own repository, and what gets installed is built output. A checkout of this suite, if the machine happens to have one, is a different version — the mounting shape you learn there may not be the one in force, and copying a file out of the profile into your own plugin ships a version nobody chose. Measured twice: sessions spent their first forty to fifty tool calls reading build files, plugin sources, other repositories and profile directories, and reached a first write only after that. The seats are above and complete; the section above is the rest; \`cordis_inspect_list\` and \`cordis_inspect_query\` answer questions about live services. That is the whole search surface.
+A Creator session runs in whatever folder the user opened, which is usually not the application's own repository, and what gets installed is built output. A checkout of this suite, if the machine happens to have one, is a different version — the mounting shape you learn there may not be the one in force, and copying a file out of the profile into your own plugin ships a version nobody chose. Measured twice: sessions spent their first forty to fifty tool calls reading build files, plugin sources, other repositories and profile directories, and reached a first write only after that. The seats are above and complete; the section above is the rest; \`cordis_inspect\` answers questions about live services. That is the whole search surface.
 
 ## Lifetime
 

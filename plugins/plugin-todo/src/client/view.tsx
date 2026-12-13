@@ -25,7 +25,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { Button, Input, Menu, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Input, Menu, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   addTask,
   batchTasks,

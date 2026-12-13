@@ -14,7 +14,7 @@ import {
   IconCloseOutlineRegular,
   Input,
   Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TodoItem } from '../wire.ts'
 import { formatStamp } from './format.ts'
 import { isLateReminder } from './reminders.ts'

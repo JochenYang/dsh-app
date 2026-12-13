@@ -26,7 +26,7 @@
 
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, Input, Menu, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Input, Menu, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TaskPatch } from './api.ts'
 import { formatTime, ReminderPicker } from './reminder.tsx'
 import { repeatLabel } from './rows.tsx'

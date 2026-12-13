@@ -15,24 +15,24 @@ Both outputs are gitignored; CI rebuilds them. Omit `<version>` to build the
 version **the committed `package-lock.json` resolved** (see §3); the npm dist-tag
 is only the fallback for a tree with no lockfile. On a **new kernel line**, bump every
 `@deepseek-ai/dsh*` dep in the root `package.json` to one spec (plugins follow via
-peer/dev deps), re-run `npm install` so the lockfile moves with it, then
-`npm run typecheck` and smoke `<runtime>/app` →
+peer/dev deps), **delete `package-lock.json` and `node_modules/`**, then re-run `npm install`
+so the lockfile is regenerated: a lock that still resolves the previous line makes npm try to
+reconcile the two trees first and fail with `ERESOLVE` (measured on the 0.3.0-rc.1 move — the
+rc.5 `dsh-api-settings-controller` in the lock fought the new `cordis@^4.2.0`) before it
+re-resolves a single package. Then `npm run typecheck` and smoke `<runtime>/app` →
 `node_modules/@deepseek-ai/dsh/lib/bin.js --version`. The runtime also carries the
-pinned `@deepseek-ai/dsh-web-frontend` (`latest` lags), the private
+pinned `@deepseek-ai/dsh-web-frontend` (`latest` lags) and the private
 `@deepseek-ai/dsh-desktop-host` (from the line's tag; escape hatches in
-`environment.md`), and the **Office skills payload** at
-`<kernelDir>/runtime/office-skills` — four directories on 0.2.2-rc.2 (`office`,
-`office-docx`, `office-pptx`, `office-xlsx`; 0.2.1 also carried `office-render`,
-`office-recalculate` and `office-export-pdf`, retired with the old conversion
-provider). **Nothing reads it on this line**: `dsh-skill-office` serves its own
-packaged `assets/` from inside the runtime tree, and the shell stopped copying
-and asserting the directory in the same round (`preparePrimaryRuntime` answers
-the primary-runtime path only). It stays because `stageOfficeSkills` still writes
-it and the copy is part of the meta layer's content; removing it changes that
-layer's hash and is deliberately its own step. The build asserts the set it
-stages; **nothing else checks it** — `probe-routes` stopped asserting the
-directory in the same round (the skills come from the package's `assets/`, so a
-missing staged copy is dead weight, not a boot failure).
+`environment.md`). It no longer carries the **Office skills payload**: until 0.2.2
+the build staged the kernel's skill directories at `<kernelDir>/runtime/office-skills`
+(four of them on 0.2.2-rc.2), but nothing had read that copy since rc.2 —
+`dsh-skill-office` serves its own packaged `assets/` from inside the runtime tree —
+and the 0.3.0 line merged its four skills into one `office`, so `stageOfficeSkills`,
+its name list and the meta layer's `runtime/runtime` entry were removed together
+rather than narrowed. What checks the one place that still names a kernel office
+skill (the composer's `/` menu): `plugin-ppt`'s suite reads the installed package's
+`assets/`, and `check:preflight`'s `skill-office` line compares the menu against the
+target line.
 
 The runtime also carries **pnpm** at `<kernelDir>/runtime/pnpm` (`stagePnpm`),
 pinned by `scripts/primary-runtime-lock.json` — the same pin the office payload

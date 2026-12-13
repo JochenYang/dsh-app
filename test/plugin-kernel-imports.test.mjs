@@ -24,7 +24,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { exportsOf } from '../scripts/lib/kernel-exports.mjs'
+import { exportsOf, splitKernelSpec } from '../scripts/lib/kernel-exports.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -101,11 +101,22 @@ test('every `@deepseek-ai/*` name the plugins import at runtime exists in the in
     for (const file of walk(join(pluginsDir, plugin, 'src'))) {
       for (const found of kernelImports(readFileSync(file, 'utf8'))) {
         checked += 1
-        const pkgDir = packageDirFor(plugin, found.pkg)
-        if (pkgDir === null) { uninstalled.add(found.pkg); continue }
-        const exports = exportsOf(pkgDir)
-        if (exports === null) { uninstalled.add(found.pkg); continue }
-        if (!exports.has(found.name)) missing.push(`${plugin}: ${found.name} from ${found.pkg}`)
+        // The PACKAGE is what installs; the SUBPATH is which of its entries the
+        // import reads. Resolving the specifier as a whole answered "not
+        // installed" for every `<package>/client` import — and "not judged"
+        // for 27 names the client halves load at runtime, silently, from the
+        // day the kernel made its client packages dynamic plugin packages.
+        const { pkg, subpath } = splitKernelSpec(found.pkg)
+        const pkgDir = packageDirFor(plugin, pkg)
+        if (pkgDir === null) { uninstalled.add(pkg); continue }
+        const exports = exportsOf(pkgDir, subpath)
+        // The package is installed and the import names its ROOT, whose entry
+        // cannot be read: nothing to judge against.
+        if (exports === null && subpath === null) { uninstalled.add(pkg); continue }
+        // The package is installed and the import names a subpath it does not
+        // export: Node refuses that at load (ERR_PACKAGE_PATH_NOT_EXPORTED),
+        // so it is a missing export, not an unreadable surface.
+        if (exports === null || !exports.has(found.name)) missing.push(`${plugin}: ${found.name} from ${found.pkg}`)
       }
     }
   }

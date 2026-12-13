@@ -28,8 +28,8 @@ import {
   SettingsValueField,
   StateDot,
   Tag,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { normalizeImageEndpoint } from '../image-endpoint.ts'
 import { loadImageConfig, saveImageConfig, testImageConfig } from './image-api.ts'
 import type {

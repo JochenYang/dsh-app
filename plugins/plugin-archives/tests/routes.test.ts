@@ -35,6 +35,7 @@ import {
   registerArchiveRoutes,
   ROUTE_PREFIX,
   type ArchiveRoutesOptions,
+  type ArchiveSearchResult,
 } from '../src/routes.ts'
 import type {
   ArchiveDeleteResult,
@@ -189,7 +190,7 @@ async function rootlessScenario(options: { ids: readonly string[]; archived: rea
     persistence: persistence as unknown as ArchiveRoutesOptions['persistence'],
     registry: made.registry as unknown as ArchiveRoutesOptions['registry'],
     sessions: undefined,
-    projectionCache: undefined,
+    projections: undefined,
     trashRoot,
     // No root, and no projection cache either: this backend exposes the trash
     // store only, which is the minimum a delete needs.
@@ -219,6 +220,12 @@ async function scenario(options: {
   subagents?: ArchiveRoutesOptions['subagents']
   /** The bounded wait a `stopFirst` case uses (defaults would wait 5s). */
   stopWait?: ArchiveRoutesOptions['stopWait']
+  /** The kernel's full-text search seam (`/search` answers 503 without it). */
+  sessionQuery?: ArchiveRoutesOptions['sessionQuery']
+  /** The tools registry slice the availability probe reads. */
+  tools?: ArchiveRoutesOptions['tools']
+  /** The projection registry the listing reads a session's title from. */
+  projections?: ArchiveRoutesOptions['projections']
 }) {
   const base = await mkdtemp(join(tmpdir(), 'dshar-test-'))
   created.push(base)
@@ -249,7 +256,7 @@ async function scenario(options: {
     persistence: persistence as unknown as ArchiveRoutesOptions['persistence'],
     registry: made.registry as unknown as ArchiveRoutesOptions['registry'],
     sessions: options.sessions,
-    projectionCache: undefined,
+    projections: options.projections,
     trashRoot,
     projCacheDir,
     // Nothing runs anywhere unless a test says so: the fence's own test is the
@@ -260,8 +267,8 @@ async function scenario(options: {
     stopSession: options.stopSession,
     subagents: options.subagents,
     ...(options.stopWait === undefined ? {} : { stopWait: options.stopWait }),
-    sessionQuery: undefined,
-    tools: undefined,
+    sessionQuery: options.sessionQuery,
+    tools: options.tools,
   })
   return { base, root, trashRoot, projCacheDir, logs, made, routes }
 }
@@ -297,7 +304,7 @@ async function legacyScenario(
     persistence: persistence as unknown as ArchiveRoutesOptions['persistence'],
     registry: made.registry as unknown as ArchiveRoutesOptions['registry'],
     sessions: undefined,
-    projectionCache: undefined,
+    projections: undefined,
     trashRoot,
     projCacheDir: undefined,
     // These scenarios are about LOCATING a log, not about liveness: nothing is
@@ -798,7 +805,7 @@ test('delete: a junction under the sessions root is refused, not followed', asyn
     } as unknown as ArchiveRoutesOptions['persistence'],
     registry: made.registry as unknown as ArchiveRoutesOptions['registry'],
     sessions: undefined,
-    projectionCache: undefined,
+    projections: undefined,
     trashRoot,
     projCacheDir: undefined,
     activity: async () => [],
@@ -929,7 +936,7 @@ test('restore-deleted: answers 501 when the kernel publishes no archive path', a
     // No `archiveSession`: the shape of a kernel that cannot put an id back.
     registry: { archivedSessionIds: [] } as unknown as ArchiveRoutesOptions['registry'],
     sessions: undefined,
-    projectionCache: undefined,
+    projections: undefined,
     trashRoot: await emptyTrashRoot(),
     projCacheDir: undefined,
     activity: async () => [],
@@ -1082,7 +1089,7 @@ test('restore: answers 501 when the kernel publishes no unarchive path', async (
     // No `unarchiveSession`: the shape of a kernel that does not publish it.
     registry: { archivedSessionIds: ['session-a'] } as unknown as ArchiveRoutesOptions['registry'],
     sessions: undefined,
-    projectionCache: undefined,
+    projections: undefined,
     trashRoot: await emptyTrashRoot(),
     projCacheDir: undefined,
     activity: async () => [],
@@ -1135,7 +1142,7 @@ test('prune: keeps a record whose log this kernel cannot list, and drops one tha
     persistence: { list: async () => [], root } as unknown as ArchiveRoutesOptions['persistence'],
     registry: made.registry as unknown as ArchiveRoutesOptions['registry'],
     sessions: undefined,
-    projectionCache: undefined,
+    projections: undefined,
     trashRoot: await emptyTrashRoot(),
     projCacheDir: undefined,
     activity: async () => [],
@@ -1159,7 +1166,7 @@ test('prune: a registry without the write chain answers 501', async () => {
     persistence: { list: async () => [] },
     registry: { archivedSessionIds: [] },
     sessions: undefined,
-    projectionCache: undefined,
+    projections: undefined,
     trashRoot: await emptyTrashRoot(),
     projCacheDir: undefined,
     activity: async () => [],
@@ -1182,7 +1189,7 @@ test('list: a session whose header has no cwd gets an empty group title — that
     persistence: { list: async () => [{ id: 'session-a', createdAt: 1 }] },
     registry: { archivedSessionIds: ['session-a'] },
     sessions: undefined,
-    projectionCache: undefined,
+    projections: undefined,
     trashRoot: await emptyTrashRoot(),
     projCacheDir: undefined,
     activity: async () => [],
@@ -1201,6 +1208,42 @@ test('list: a session whose header has no cwd gets an empty group title — that
     [{ cwd: '', title: '' }],
     'no placeholder sentence crosses the wire; the page renders its own line for cwd === ""',
   )
+})
+
+test('list: a session title comes from the projection registry, with the title key and a lower-format allowance', async () => {
+  // The 0.3.0 line moved this read from the projection cache to
+  // `ctx.sessionProjections`, and both halves of the call are contract: the KEY
+  // selection ('title' is the one row trusted across a session-format edge) and
+  // the flag. A rename on either side used to mean an empty title with no log
+  // line, so the seam is asserted here rather than only observed in production.
+  const calls: Array<{ keys?: readonly string[], accept?: boolean }> = []
+  const projections = {
+    getProjectionsFromCache: (
+      _header: unknown,
+      keys?: readonly string[],
+      options?: { readonly acceptLowerFormatVersion?: boolean },
+    ) => {
+      calls.push({ keys, accept: options?.acceptLowerFormatVersion })
+      return { values: { title: 'Cached title' } }
+    },
+  }
+  const s = await scenario({
+    ids: ['session-a'],
+    archived: ['session-a'],
+    projections: projections as unknown as ArchiveRoutesOptions['projections'],
+  })
+  const reply = await call(s.routes.get(`${ROUTE_PREFIX}/list`)!, request('GET'))
+  const value = (reply.body as { value: ArchiveList }).value
+  assert.equal(reply.status, 200)
+  assert.equal(value.groups[0]?.sessions[0]?.title, 'Cached title')
+  assert.deepEqual(calls, [{ keys: ['title'], accept: true }])
+
+  // A composition without the registry lists untitled sessions — a capability
+  // that is absent, never a failed listing.
+  const bare = await scenario({ ids: ['session-a'], archived: ['session-a'] })
+  const bareReply = await call(bare.routes.get(`${ROUTE_PREFIX}/list`)!, request('GET'))
+  assert.equal(bareReply.status, 200)
+  assert.equal((bareReply.body as { value: ArchiveList }).value.groups[0]?.sessions[0]?.title, '')
 })
 
 // --- refusals: a stable code beside the transport one --------------------------
@@ -1239,6 +1282,37 @@ test('routes: each path owns exactly the methods and body mode it declares', asy
   )
 })
 
+
+// --- /search: the tool-availability probe ------------------------------------
+
+test('search reports tool availability from the registry, and a probe failure never fails the search', async () => {
+  // `schemas()` — what this route called before the 0.2.3 line — was removed
+  // with the tool-registry roots rework, and the call site is a structural
+  // slice no type gate reads: the first real boot answered
+  // `options.tools.schemas is not a function` as an HTTP 500 on every search.
+  // The registry's own `get(name)` replaces it, and availability stays
+  // informational: a root that is missing or unloaded answers false.
+  const hit = { header: { id: 'session-a', title: 'T', createdAt: 5, cwd: 'C:/w' }, bestMatch: { snippet: 'snip' } }
+  const sessionQuery = { searchSessions: async () => ({ items: [hit] }) }
+  const search = async (tools: ArchiveRoutesOptions['tools']) => {
+    const s = await scenario({ ids: ['session-a'], archived: ['session-a'], sessionQuery, tools })
+    const route = s.routes.get(`${ROUTE_PREFIX}/search`)!
+    return call(route, request('GET', undefined, `${ROUTE_PREFIX}/search?q=foo`))
+  }
+
+  const present = await search({ get: name => (name === 'session_search' ? { name } : undefined) })
+  assert.equal(present.status, 200)
+  const presentValue = (present.body as { value: ArchiveSearchResult }).value
+  assert.equal(presentValue.agentToolAvailable, true)
+  assert.deepEqual(presentValue.items, [{ id: 'session-a', title: 'T', createdAt: 5, cwd: 'C:/w', snippet: 'snip' }])
+
+  const absent = await search(undefined)
+  assert.equal((absent.body as { value: ArchiveSearchResult }).value.agentToolAvailable, false)
+
+  const unloaded = await search({ get: () => { throw new Error('the root is missing') } })
+  assert.equal(unloaded.status, 200, 'an unavailable registry must not turn a working search into a 500')
+  assert.equal((unloaded.body as { value: ArchiveSearchResult }).value.agentToolAvailable, false)
+})
 
 // --- /delete: the whole subagent tree, and "stop first" -----------------------
 
@@ -1294,7 +1368,7 @@ async function treeScenario(options: {
     } as unknown as ArchiveRoutesOptions['persistence'],
     registry: made.registry as unknown as ArchiveRoutesOptions['registry'],
     sessions: undefined,
-    projectionCache: undefined,
+    projections: undefined,
     trashRoot,
     projCacheDir: undefined,
     activity: options.activity ?? (async () => []),
@@ -1616,7 +1690,7 @@ async function walkedTreeScenario() {
     } as unknown as ArchiveRoutesOptions['persistence'],
     registry: made.registry as unknown as ArchiveRoutesOptions['registry'],
     sessions: undefined,
-    projectionCache: undefined,
+    projections: undefined,
     trashRoot: join(base, 'trash'),
     projCacheDir: undefined,
     activity: async () => [],

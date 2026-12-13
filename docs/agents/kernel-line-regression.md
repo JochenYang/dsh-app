@@ -277,7 +277,7 @@ npm run check:plugins -- --kernel <新 runtime.tgz> --home <真实 DSH_HOME>
 | 项 | 检查方式 |
 |---|---|
 | 私有宿主包被正确构建进 runtime | `tar -tzf <runtime>.tgz \| grep dsh-desktop-host`，应含 `lib/index.js`。该包从不发布，由 `scripts/build-runtime.mjs` 从检出构建 |
-| 办公载荷随 runtime 打包 | 同上，应含 `runtime/office-skills/<skill>/SKILL.md`；**0.2.2-rc.2 起是四项**（`office` / `office-docx` / `office-pptx` / `office-xlsx`），另外三项随转换提供方的退出被删。技能的实际来源已改到 `@deepseek-ai/dsh-skill-office` 包内自带的 `assets/`，外壳不再把技能复制到用户数据目录；`runtime/office-skills` 目前仍被构建阶段写出，但产品里已无消费者（`probe-routes` 也停止断言它了）（见 `docs/plans/kernel-0.2.2-rc.2-upgrade.md` 的 Deferred） |
+| 办公技能随包分发（不再随 runtime 暂存） | `0.3.0` 起内核只带**一个** `office` 技能（`@deepseek-ai/dsh-skill-office` 包内 `assets/office/`）；`runtime/office-skills` 的暂存、名单与 meta 层条目已随线拆除。要核的是**菜单里那一个内核技能名**：`npm run check:preflight` 的 `skill-office` 一行把 `plugin-ppt` 的 `/` 菜单与目标线比对，插件套件另读已安装包的 `assets/` |
 | 宿主传输分支未被切换 | 真机日志确认 `web transport`；出现 frames 分支说明走到了另一条协议路径 |
 | 客户端存储按线清理 | 换线后 `src/main/client-state.ts` 应报 `cleared`（客户端状态属于写它的那条线） |
 | overlay 行 id 是否还有目标 | 组合树里逐行确认；行 id 会在 bundle 层之间移动，override 因此可能失去目标 |
@@ -370,9 +370,13 @@ M1 用**隔离的 `DSH_HOME`** 跑；M2 用同一 home 做二次启动，确认 
 3. **每个插件给一个判定**，不是一个总的“全绿”：`工作` / `已修` / `已加载但交互路径未验证` /
    `断裂`，并附覆盖的内核版本与证据（哪条断言在哪里通过）。
 
-样式标签的真实机制（写探针时别猜）：内核的 `claimStyles(id)` 给每个插件物化时注入的
-`<style>` 打上 `data-plugin="<包名>"`（`dsh-client-modules/lib/client.js`），`data-plugin-css`
-只是可选的**文件名**标注，不是判定依据。
+样式标签的真实机制（写探针时别猜）：`0.2.3` 之前内核的 `claimStyles(id)` 给每个插件物化时
+注入的 `<style>` 打上 `data-plugin="<包名>"`（`dsh-client-modules/lib/client.js`）；
+**`0.2.3` 起内核不再标记、也不再移除插件自建的 `<style>`**（`data-plugin-css` 从未被内核使用，
+本仓只有 `plugin-rewind` 自己打标自己查，不受影响）。更要紧的是**注入时机**变了：内核模块 CSS
+改在 `uiRenderer.mount()` 时追加到 head 末尾，晚于各插件的 `adoptStyles()`，所以**等特异性的
+覆盖从「插件胜」变成「内核胜」**——插件样式里对内核类名的覆盖，特异性必须高出一档
+（先例：`plugin-todo` 日面板的 `.header + .body` 间距）。
 
 ### 6.4 探针与自动门禁的同步要求
 

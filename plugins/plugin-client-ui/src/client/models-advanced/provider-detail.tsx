@@ -34,7 +34,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { SettingsNamespaceView, SettingsPathOpView } from '@deepseek-ai/dsh-api-remotes/client'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
-import { Button, Input, Menu, Modal, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Input, Menu, Modal, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { defaultReasoningEfforts, formatCapacity, getPath, modelRowFailure } from './fields.ts'
 import type { ModelDraft } from './fields.ts'
 import { enrichDraftsFromModelsDev, fetchModelsDev } from './models-dev.ts'
@@ -193,7 +193,7 @@ export function ProviderDetail(props: ProviderDetailProps): ReactNode {
   const [catalogIds, setCatalogIds] = useState<readonly string[]>([])
   useEffect(() => {
     let live = true
-    void api.session.modelCatalog().then(
+    void api.models.catalog().then(
       (response) => {
         if (!live || !response.ok) return
         const group = response.value.groups.find(candidate => candidate.id === row.entry.provider)

@@ -61,15 +61,11 @@
  *     or from a prebuilt tarball. The shell starts this package as the kernel
  *     child, so a runtime without it cannot boot at all.
  *
- * One payload the host asks for is neither a package nor optional:
- *   - the Office skills (packages/skill/skill-office/assets in a harness
- *     checkout), staged beside the kernel tree as `runtime/office-skills` (see
- *     stageOfficeSkills). Since 0.2.2-rc.2 NOTHING reads it: `dsh-skill-office`
- *     serves its own packaged `assets/` from inside the runtime tree, and the
- *     shell stopped deriving an asset root from the child's fourth positional.
- *     It is still staged (and asserted) because the copy is part of the meta
- *     layer's content and removing it is its own step — see the plan's Deferred
- *     entry for kernel-0.2.2-rc.2.
+ * (The Office SKILLS used to be staged here too, as `runtime/office-skills`.
+ * Nothing has read that copy since 0.2.2-rc.2 — `dsh-skill-office` serves its
+ * own packaged `assets/` from inside the runtime tree — and on the 0.3.0 line
+ * the kernel ships a single `office` skill instead of four, so the copy and
+ * its name list were removed together rather than narrowed.)
  *
  * One payload the OFFICE PROVIDER needs is deliberately NOT in the tree:
  *   - the LibreOffice engine (@deepseek-ai/libreoffice-kit + its per-platform
@@ -634,9 +630,6 @@ const DESKTOP_HOST_PACKAGE = '@deepseek-ai/dsh-desktop-host'
 /** The host app inside a harness checkout: the directory that becomes the package. */
 const DESKTOP_HOST_APP_DIR = 'apps/desktop-host'
 
-/** The Office skills inside a harness checkout — the payload the host reads beside itself. */
-const OFFICE_SKILLS_ASSETS = ['packages', 'skill', 'skill-office', 'assets']
-
 /**
  * The package that carries the LibreOffice engines, one optional dependency
  * per platform/arch. Its own manifest is what `selectOfficeEngine` reads:
@@ -670,37 +663,6 @@ const DESKTOP_OFFICE_PROVIDER_PACKAGE = '@deepseek-ai/dsh-office-kit'
 
 /** Where the runtime's stub of {@link DESKTOP_OFFICE_KIT_PACKAGE} comes from in this repo. */
 const OFFICE_KIT_STUB_DIR = ['scripts', 'runtime-stubs', 'libreoffice-kit']
-
-/**
- * Where the Office SKILLS land inside the built runtime tree.
- *
- * Before 0.2.2-rc.2 the host derived its skill asset root from the argument the
- * shell hands it (`join(dirname(primaryRuntime), 'office-skills')`), which is
- * why the directory sits at `<kernelDir>/runtime/office-skills`. Since then
- * `dsh-skill-office` reads its own packaged `assets/` and the shell answers the
- * primary-runtime path only, so this copy has no reader in the app — keep the
- * staging and the assertion together, and remove both in one step.
- *
- * These are the four skill directories (one SKILL.md each, plus their
- * references), not the conversion engine: the engine is the separate payload
- * artifact. The name list is the payload's contract with
- * @deepseek-ai/dsh-skill-office's `SKILL_NAMES`; `scripts/probe-routes.cjs`
- * parses this list rather than keeping its own copy.
- */
-const OFFICE_SKILLS_DIR = 'runtime/office-skills'
-
-/** The skill directories a valid payload carries, per the kernel line. */
-const OFFICE_SKILL_NAMES = [
-  'office',
-  'office-docx',
-  'office-pptx',
-  'office-xlsx',
-]
-
-/** Which of {@link OFFICE_SKILL_NAMES} a directory is missing. */
-function missingOfficeSkills(dir) {
-  return OFFICE_SKILL_NAMES.filter((name) => !existsSync(path.join(dir, name, 'SKILL.md')))
-}
 
 /**
  * Upstream repository, cloned only when no local checkout of it exists. The
@@ -804,69 +766,6 @@ function upstreamRef(url, cwd) {
  */
 function harnessCheckoutCandidates() {
   return [path.resolve(root, '..', 'deepseek-harness'), path.resolve(root, '..', '..', 'deepseek-harness')]
-}
-
-/**
- * The checkout the office payload is read from when the host itself arrived as
- * a prebuilt tarball (DSH_APP_HOST_PACKAGE) — that path resolves no checkout of
- * the kernel line's tag, so the payload needs one of its own.
- *
- * No worktree and no clone here: the payload is a set of skill directories, and
- * a caller who brought a prebuilt host is deliberately avoiding what cloning
- * costs. An explicit DSH_APP_HOST_CHECKOUT or DSH_APP_HOST_REPO wins; otherwise
- * the first sibling checkout that actually holds a complete payload.
- */
-function officeSkillsCheckout() {
-  const explicit = (process.env.DSH_APP_HOST_CHECKOUT ?? '').trim()
-  if (explicit !== '') return path.resolve(explicit)
-  const configured = (process.env.DSH_APP_HOST_REPO ?? '').trim()
-  if (configured !== '') return path.resolve(configured)
-  const siblings = harnessCheckoutCandidates()
-  return siblings.find((dir) => missingOfficeSkills(path.join(dir, ...OFFICE_SKILLS_ASSETS)).length === 0) ?? siblings[0]
-}
-
-/**
- * Stage the Office skills a harness checkout carries into the runtime tree.
- *
- * Nothing on 0.2.2-rc.2 reads this copy (see OFFICE_SKILLS_DIR): the package
- * serves its own `assets/`. It is staged anyway so the artifact keeps the
- * layout the previous line needed and so removing it can be one deliberate
- * change; the set is asserted here, and `probe-routes` reads the same list.
- *
- * No separate inventory step is needed: writeFileInventory walks the whole
- * runtime tree, so every staged file lands in runtime/app/runtime-files.json —
- * and, through the same paths, in the layer split (split-runtime-layers.mjs
- * carries this directory in its meta layer, the one layer that is not scoped to
- * a package tree).
- *
- * @param runtimeDir - the runtime tree being assembled (the kernel dir).
- * @param checkoutDir - a harness checkout of the kernel line being built.
- * @returns the staged payload directory.
- * @throws when the checkout does not carry a complete payload: skipping it would
- *   only move the failure to a user's machine, several seconds into the first
- *   boot.
- */
-async function stageOfficeSkills(runtimeDir, checkoutDir) {
-  const source = path.join(checkoutDir, ...OFFICE_SKILLS_ASSETS)
-  const missing = missingOfficeSkills(source)
-  if (missing.length > 0) {
-    throw new Error(
-      `no complete office payload at ${source}: the desktop host needs every skill directory to hold SKILL.md `
-      + `(${missing.join(', ')} missing), so a runtime for this line must ship one — point DSH_APP_HOST_CHECKOUT `
-      + `(or DSH_APP_HOST_REPO) at a checkout of dsh ${DSH_VERSION}`,
-    )
-  }
-  const target = path.join(runtimeDir, OFFICE_SKILLS_DIR)
-  await rm(target, { recursive: true, force: true })
-  await cp(source, target, { recursive: true })
-  // Asserted at the destination too: this is the path the child derives, and a
-  // misplaced payload is indistinguishable from a missing one at boot.
-  const stillMissing = missingOfficeSkills(target)
-  if (stillMissing.length > 0) {
-    throw new Error(`the staged office payload at ${target} is missing ${stillMissing.join(', ')}`)
-  }
-  console.log(`[build-runtime] office payload: ${source} -> ${OFFICE_SKILLS_DIR}`)
-  return target
 }
 
 /** A checkout or a worktree keeps `.git` as a directory or a file. */
@@ -1200,17 +1099,12 @@ async function concretizeHostWorkspaceSpecs(tarball, manifest, versions) {
  * here — and its `workspace:` specs are resolved to concrete versions, because
  * pnpm cannot install them at all.
  *
- * The office payload the same host refuses to start without is staged here too
- * (see stageOfficeSkills): it belongs to the kernel line, so it has to come
- * from the same checkout the host was packed from.
- *
  * @param destDir - directory to pack into (the pnpm project's pkgs/).
  * @param workRoot - build work dir a disposable host checkout is created in.
- * @param runtimeDir - the runtime tree being assembled, the payload's destination.
  * @returns the file: spec for the runtime's dependencies, plus the runtime
  *   dependency names the host's own manifest declares.
  */
-async function packDesktopHost(destDir, workRoot, runtimeDir) {
+async function packDesktopHost(destDir, workRoot) {
   const prebuilt = (process.env.DSH_APP_HOST_PACKAGE ?? '').trim()
   let tarball
   // Empty for the prebuilt path: there is no checkout, so a workspace: spec in
@@ -1227,18 +1121,12 @@ async function packDesktopHost(destDir, workRoot, runtimeDir) {
     const target = path.join(destDir, path.basename(prebuilt))
     if (path.resolve(target) !== path.resolve(prebuilt)) await cp(prebuilt, target)
     tarball = target
-    // This path brings no checkout of the kernel line, so the payload has to be
-    // resolved on its own (see officeSkillsCheckout).
-    await stageOfficeSkills(runtimeDir, officeSkillsCheckout())
   } else {
     const source = await prepareDesktopHostSource(workRoot)
     origin = source.origin
     console.log(`[build-runtime] host source: ${source.origin}`)
     try {
       const appDir = await buildDesktopHostApp(source.dir)
-      // Before the disposer runs: the checkout is the only place the payload
-      // exists, and a worktree is removed with it.
-      await stageOfficeSkills(runtimeDir, source.dir)
       const packed = JSON.parse(capture(npmBin(), ['pack', '--json', '--pack-destination', destDir], appDir))
       // `npm pack --json` answers an ARRAY of entries up to npm 11 and an OBJECT
       // keyed by package name from npm 12. There is exactly one entry either way,
@@ -2227,7 +2115,7 @@ async function main() {
   // the kernel line's own tag (prepareDesktopHostSource), so this step is what
   // makes a release from an older line fail instead of shipping a mixed pair.
   // The office payload the host reads beside itself is staged in the same call.
-  const host = await packDesktopHost(pkgsDir, work, runtimeDir)
+  const host = await packDesktopHost(pkgsDir, work)
 
   const appPkg = {
     name: 'dsh-app-runtime',

@@ -14,7 +14,7 @@ import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // compilation unit.
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: the session-scoped SlotMap merges, which declare `sessionId` on
 // every `conversation.view` inject face and the view's own SlotMap row.
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
@@ -40,7 +40,7 @@ import { adoptStyles } from './client/styles.ts'
 // `ctx.locale.register`/`bind` key-checked — a key missing from (or extra in)
 // either dictionary of the pair fails this package's typecheck, and the same
 // union constrains the section's `t` seat below.
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Copy of the code graph page: project states, outcomes, language packs. */
     [CODEGRAPH_NS]: CodegraphKey

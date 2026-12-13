@@ -17,8 +17,8 @@
  *      exact-Fetch registry, which is the ONLY seam a desktop-host composition
  *      offers: it disables the `webserver` row, so a plugin that waits for
  *      `ctx.webServer` never activates. `open-in-folder` and `pick-directory`
- *      are performed by the kernel itself (`native-actions.ts`: the session
- *      controller's native opener and the directory-picker seam);
+ *      are performed by the kernel itself (`native-actions.ts`: the desktop
+ *      file service's native opener and the directory-picker seam);
  *      notify / save-text-as / open-logs are performed by the SHELL, whose
  *      route lives on the `dsh-app` scheme — unreachable from this process, so
  *      these routes hand the CLIENT the exact coordinates and the page calls
@@ -35,7 +35,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 // Type-only: pulls the connection Context merge (ctx.connection) into scope.
 import type {} from '@deepseek-ai/dsh-client-connection'
-import type { DirectoryPicker, NativeSeams, SessionOpener } from './native-actions.js'
+import type { DesktopFilesLike, DirectoryPicker, NativeSeams } from './native-actions.js'
 import { registerDesktopRoutes } from './routes.js'
 
 export const name = 'dsh-app-brand'
@@ -62,7 +62,7 @@ export function apply(ctx: Context): void {
   // diagnostics included — from activating. `ctx.get` returns `any` for a name
   // outside the typed Context surface, hence the structural narrowing here.
   const seams: NativeSeams = {
-    opener: () => ctx.get('sessionController') as SessionOpener | undefined,
+    opener: () => ctx.get('desktopFiles') as DesktopFilesLike | undefined,
     picker: () => ctx.get('directoryPicker') as DirectoryPicker | undefined,
   }
 

@@ -22,7 +22,7 @@ import {
   IconEditOutlineRegular,
   Input,
   Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SubtaskAction } from './api.ts'
 import type { Translate } from './translate.ts'
 import type { Subtask, TodoItem } from '../wire.ts'

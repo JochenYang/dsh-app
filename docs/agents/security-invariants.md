@@ -21,7 +21,11 @@ them; this file carries each one's reasoning.
 - **No port — on the frames line**: the kernel child's web surface travels fd3/fd4 byte pipes; the
   window loads `dsh-app://app/index.html`, a scheme registered privileged **before** `app.ready` and
   served only by forwarding to that child (other host → 404, no host → 503). A `0.1.6-alpha.2+` host
-  binds its own loopback port instead and the shell forwards with a cookie.
+  binds its own loopback port instead and the shell forwards with a cookie. Since `0.2.3-alpha.1`
+  that cookie is a secret the SHELL generated and handed to the child over the private IPC channel
+  (`desktop-auth`, answered when the child reports `starting`): it never appears in a URL, in a log
+  line, or in an Electron cookie jar (`src/main/desktop-host.ts` `openWebSession`). A child of an
+  older line still gets the token-URL exchange, which is why both paths remain.
 - **An app-origin document never goes into a sandbox frame** — the action route trusts the top
   frame's stamped initiator alone, while a sandboxed iframe reports the app's URL from an opaque
   origin (`src/main/shell-actions.ts`).

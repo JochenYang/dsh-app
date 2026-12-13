@@ -37,7 +37,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 // Type-only: pulls the sidebar contract's SlotMap merge ('sidebar.panellist'
 // and its owner props) into this compilation unit.
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the locale runtime's Context merge (ctx.locale).
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { createWorkspaceEntry } from './client/entry.ts'
@@ -55,7 +55,7 @@ import { adoptStyles } from './client/styles.ts'
 // The locale namespace table lives in ui-slots: this merge is what makes
 // `ctx.locale.register`/`bind` key-checked — a key missing from (or extra in)
 // either dictionary of the pair fails this package's typecheck.
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Workbench hub copy (the sidebar row label and the container page), in this plugin's namespace. */
     [WORKBENCH_NS]: WorkbenchKey

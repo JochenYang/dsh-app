@@ -10,7 +10,9 @@
  * activation that always carries a child id, a result and a disposal):
  *
  *  - Continuable children (preferred, when the configured provider declares
- *    `prepareContinuable`): each task starts a durable continuable child with
+ *    `continuable: true` — a flag since the 0.2.3 line, where the subagent
+ *    manager creates the children itself; before that it was the presence of
+ *    a `prepareContinuable` method): each task starts a durable continuable child with
  *    `delivery: 'parent'` — the shape this tool had before the seam was
  *    unified — or resumes a prior child through `sendMessage()`, which
  *    cold-loads its persisted session so a failed item continues with its
@@ -1138,7 +1140,7 @@ export function projectOutputItems(
 export async function runSwarmBatch(ctx: Context, options: SwarmBatchOptions): Promise<SwarmBatchOutcome> {
   const batchStartedAt = Date.now()
   const provider = ctx.subagents.getProvider(options.provider)
-  const continuable = provider?.prepareContinuable !== undefined
+  const continuable = provider?.continuable === true
   const watch = continuable ? watchSettlements(ctx, options.parent, options.signal) : undefined
   const outcomes: (SwarmItemOutcome | undefined)[] = new Array(options.tasks.length)
 

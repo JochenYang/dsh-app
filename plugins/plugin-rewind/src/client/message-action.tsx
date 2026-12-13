@@ -34,7 +34,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { ChatNodeKind, ChatNodeViewProps } from '@deepseek-ai/dsh-client-ui-chat/client'
-import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { RecallOutcome } from './outcome.ts'
 import type { Translate } from './messages.ts'
 import { ConfirmDialog } from './confirm-dialog.tsx'

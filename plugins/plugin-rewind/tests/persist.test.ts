@@ -22,7 +22,9 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { existsSync } from 'node:fs'
+import { SessionSeq } from '@deepseek-ai/dsh-session'
 import { placeholderData, planCut } from '../src/cut.ts'
+import { createTestSession } from './session-fixture.ts'
 
 /**
  * Candidate runtime trees, nearest first.
@@ -53,7 +55,12 @@ if (runtime === null) {
 } else {
   // Import through file URLs directly: `pathname` on Windows yields a leading
   // slash (`/D:/...`) which then resolves as a bogus `D:\D:\...` path.
-  const { Session, SessionSeq } = await import(new URL('dsh-session/lib/index.js', runtime).href)
+  //
+  // Only the VALIDATOR comes from the runtime — that is the released artifact
+  // this gate exists to run. The Session is built by the test fixture out of
+  // this plugin's own kernel packages (the same line): on 0.3.0 a Session is
+  // constructed from Session data, which the runtime tree offers no test-side
+  // provider for, and the validator takes plain events and a header either way.
   const {
     assertReleasedV4Relationships,
     RELEASED_V3_EVENT_TYPES,
@@ -65,8 +72,8 @@ if (runtime === null) {
    * `scratch/dump-session.mjs`). Two turns follow, and the log ends at a turn
    * boundary — the state a recall is possible in.
    */
-  function buildSession() {
-    const s = Session.create('gate-persist')
+  async function buildSession() {
+    const s = await createTestSession('gate-persist')
     s.append('turn/start', { turn: 1 })
     s.append('step/start', { turn: 1, step: 1 })
     s.append('system/message', {
@@ -101,13 +108,13 @@ if (runtime === null) {
     }, RELEASED_V3_EVENT_TYPES)
   }
 
-  test('the baseline fixture is itself a valid artifact', () => {
+  test('the baseline fixture is itself a valid artifact', async () => {
     // A fixture that does not validate would make every assertion below vacuous.
-    validate(buildSession())
+    validate(await buildSession())
   })
 
-  test('a recall placeholder survives the persistence validator', () => {
-    const session = buildSession()
+  test('a recall placeholder survives the persistence validator', async () => {
+    const session = await buildSession()
     const plan = planCut(session, 1)
     assert.equal('reason' in plan, false)
     if ('reason' in plan) return
@@ -118,7 +125,7 @@ if (runtime === null) {
     validate(session)
   })
 
-  test('the citation list is flat, dense, and made of real sequences', () => {
+  test('the citation list is flat, dense, and made of real sequences', async () => {
     // A nested pair ([start, end]) sitting where its two integers belong passes
     // any hand-written turn/step replay and is rejected only by the persistence
     // validator:
@@ -128,7 +135,7 @@ if (runtime === null) {
     // which is how one session on this machine became unloadable. Pin the shape
     // AND the density: every shadowed surface node must be cited, because a
     // partial citation is refused by the surface fold in its own message.
-    const session = buildSession()
+    const session = await buildSession()
     const plan = planCut(session, 1)
     if ('reason' in plan) return assert.fail('expected a plan')
 
@@ -151,10 +158,10 @@ if (runtime === null) {
     assert.deepEqual(written, [...plan.shadowedSeqs])
   })
 
-  test('a system/message placeholder FAILS persistence — the bug this guards', () => {
+  test('a system/message placeholder FAILS persistence — the bug this guards', async () => {
     // Pins the mechanism, so the fix cannot be reverted by "simplifying" the
     // placeholder back to a system message.
-    const session = buildSession()
+    const session = await buildSession()
     const plan = planCut(session, 1)
     if ('reason' in plan) return assert.fail('expected a plan')
     session.append('system/message', {

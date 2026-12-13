@@ -17,7 +17,7 @@
 
 import type { ReactElement } from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SidebarPanelIconOwnerProps } from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import { GraphPanel, type CodegraphTranslate } from './graph-tab.tsx'
 import { NS, type CodegraphKey } from './locales.ts'

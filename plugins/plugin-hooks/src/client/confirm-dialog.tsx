@@ -11,7 +11,7 @@
  * @module @dsh-app/plugin-hooks/client/confirm-dialog
  */
 import type { ReactNode } from 'react'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 export interface ConfirmDialogProps {
   open: boolean

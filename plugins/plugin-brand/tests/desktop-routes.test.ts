@@ -9,7 +9,7 @@
  *
  *   - the two KERNEL-performed actions, driven through fake seams (the real ones
  *     spawn Explorer or open an OS dialog): `open-in-folder` reveals a path
- *     through `ctx.sessionController`, `pick-directory` through
+ *     through `ctx.desktopFiles`, `pick-directory` through
  *     `ctx.directoryPicker`'s native capability. What this suite pins is the
  *     mapping — which body reaches the seam, and what each outcome turns into.
  *   - the three SHELL-performed actions, which cannot be forwarded from this
@@ -34,7 +34,7 @@
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import { SHELL_ACTIONS_ENV } from '../src/shell-actions.ts'
-import type { DirectoryPicker, SessionOpener } from '../src/native-actions.ts'
+import type { DesktopFilesLike, DirectoryPicker } from '../src/native-actions.ts'
 import { ROUTE_PREFIX, UNSUPPORTED_HOST } from '../src/routes.ts'
 import { startHost, type FakeNativeSeams, type Host, type JsonAnswer } from './host-harness.ts'
 
@@ -60,9 +60,9 @@ function hostOf(body: Record<string, unknown>): Record<string, unknown> {
   return host as Record<string, unknown>
 }
 
-/** A fake `ctx.sessionController`, recording the reveal it was asked for. */
+/** A fake `ctx.desktopFiles`, recording the reveal it was asked for. */
 interface OpenerFake {
-  seam: SessionOpener
+  seam: DesktopFilesLike
   calls: Array<{ path: string; action?: 'reveal' }>
   /** Flip to make the host report that it has no desktop. */
   hasDesktop: boolean
@@ -76,8 +76,8 @@ function openerFake(): OpenerFake {
     hasDesktop: true,
     failure: null,
     seam: {
-      canOpenWorkspacePath: () => fake.hasDesktop,
-      openWorkspacePath: (request) => {
+      canOpen: () => fake.hasDesktop,
+      open: (request) => {
         if (fake.failure !== null) return Promise.reject(fake.failure)
         fake.calls.push({ path: request.path, ...(request.action === undefined ? {} : { action: request.action }) })
         return Promise.resolve({ opened: true })

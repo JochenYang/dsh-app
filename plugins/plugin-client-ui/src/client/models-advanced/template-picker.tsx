@@ -11,7 +11,7 @@
 
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { CUSTOM_TEMPLATE, PROVIDER_TEMPLATES } from './templates/index.ts'
 import type { ProviderTemplate } from './templates/types.ts'
 import { templateField, templateLabel } from './templates/text.ts'

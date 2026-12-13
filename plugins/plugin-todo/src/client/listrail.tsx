@@ -27,7 +27,7 @@ import {
   Input,
   Modal,
   Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Translate } from './translate.ts'
 import type { TodoList } from '../wire.ts'
 

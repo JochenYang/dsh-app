@@ -22,8 +22,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { entryToExternal, mapExternalServer, parseMcpServersJson } from '../wire.ts'
 import type { HostText } from '../wire.ts'
 import { failureOf, failureText, fetchJson, hostListText, hostMessage, PageError } from './api.ts'

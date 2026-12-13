@@ -22,8 +22,8 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ImageLightbox, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { ImageLightbox, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { FsApiError, gitApi } from './api.ts'
 import type { GitActionValue, GitBranchList, GitStatusEntry, HostText } from './api.ts'
 import { buildPathTree, type GitListShape, type GitTree, type GitTreeDir, type GitTreeFile } from './git-list.ts'

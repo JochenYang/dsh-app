@@ -17,7 +17,7 @@
  * @module @dsh-app/plugin-client-ui/client/diagnostics/report
  */
 
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { NS } from './locales.ts'
 
 /** A log tail, or the reason there is none (mirrors the host's `LogSection`). */

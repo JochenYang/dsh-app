@@ -31,7 +31,7 @@
  * @module @dsh-app/plugin-client-ui/client/diagnostics/api
  */
 
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { NS, type DiagnosticsKey } from './locales.ts'
 
 /**

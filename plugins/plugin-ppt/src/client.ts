@@ -27,9 +27,9 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 // (ctx.uiSession.adapter, the live session selection this client subscribes
 // to) into this compilation unit.
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
-import { rankByName } from '@deepseek-ai/dsh-client-ui-primitives'
+import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { mountPptOfficeBar } from './client/office-entry.tsx'
 import type { CapsuleSeat } from './client/ppt-entry.tsx'
 import { en as pptEn, NS as PPT_NS, zh as pptZh } from './client/locales.ts'
@@ -45,7 +45,7 @@ import { adoptStyles } from './client/styles.ts'
 // `ctx.locale.register`/`bind` key-checked — a key missing from (or extra in)
 // either dictionary of the pair fails this package's typecheck, and the same
 // union constrains the seat built below.
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Copy of the PPT capsule and its template panel. */
     [PPT_NS]: PptKey
@@ -109,11 +109,17 @@ export function apply(ctx: ClientContext): void {
       () => registry.registerSource(createOfficeMenuSource({
         t: ctx.locale.bind(PPT_NS),
         iconFor: officeMenuIcon,
-        // The kernel's own ranker, so this group sorts by the same rule as every
-        // other group. Imported at runtime here (the browser half externalizes
-        // the primitives package); office-menu.ts takes it as a parameter so its
-        // own module stays free of that runtime.
-        rank: rankByName,
+        // The kernel's own search rule, so this group matches and sorts like
+        // every other group (the primitives package's `rankByName` is gone on
+        // the 0.2.3 line). The index is built per query over three rows: the
+        // labels are read in the current locale on each call, and a list this
+        // short costs nothing to prepare. office-menu.ts takes it as a
+        // parameter so its own module stays free of the search runtime, which
+        // the client half BUNDLES — `build.mjs` says why.
+        rank: (items, query) => new TextSearchIndex(
+          items,
+          (item) => ({ fuzzy: [item.name, item.label], substring: [item.description] }),
+        ).search(query),
       })),
       'dsh-app plugin-ppt: office menu source',
     )

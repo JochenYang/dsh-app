@@ -14,7 +14,7 @@
  * @module @dsh-app/plugin-websearch/client/providers
  */
 
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { NS, type WebSearchKey } from './locales.ts'
 
 /** The page's translate seat. */

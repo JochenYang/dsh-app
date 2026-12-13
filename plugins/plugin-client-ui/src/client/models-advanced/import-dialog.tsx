@@ -12,7 +12,7 @@ import { describeFetchFailure, fetchModelsDev, mapProviderModels, searchModels, 
 import type { ModelsDevModelHit, ModelsDevProvider } from './models-dev.ts'
 import { messageText, wireText } from './messages.ts'
 import type { PageMessage, Translate } from './messages.ts'
-import { Button, Checkbox, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Checkbox, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** Props of {@link ModelsDevImportDialog}. */
 export interface ModelsDevImportDialogProps {

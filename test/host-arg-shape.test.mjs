@@ -94,10 +94,12 @@ if (process.env.FAKE_HOST_CONTRACT === 'fail-with-stderr') {
 
 /**
  * Fake host child of the WEB transport line (0.1.6-alpha.2 and later): it takes
- * the fixed positional contract, binds its own loopback listener, trades the
- * launch URL for a cookie, and serves one index document — which is what the
- * shell's forward path is exercised against. A contract it does not get is
- * refused exactly as the real host refuses it.
+ * the fixed positional contract, announces `starting`, waits for the parent's
+ * `desktop-auth` secret (the 0.2.3-alpha.1 credential contract), binds its own
+ * loopback listener and serves one index document only to a request carrying
+ * that secret as its cookie — which is what the shell's credential path and
+ * forward path are exercised against. A contract it does not get is refused
+ * exactly as the real host refuses it.
  */
 const FAKE_WEB_HOST = `
 const fs = require('node:fs')
@@ -143,13 +145,36 @@ if (process.env.FAKE_WEB_CONTRACT === 'die') {
   // bundled package manager's shim in front of it, and the kernel's CLI path
   // resolves pnpm by NAME through exactly this variable.
   fs.writeFileSync(path.join(process.cwd(), '.fake-web-path.txt'), process.env.PATH || '')
+  // The 0.2.3-alpha.1 credential contract: announce \`starting\`, wait for the
+  // parent's \`desktop-auth\` secret, then serve. The secret IS the session
+  // cookie, so the server refuses a request that does not carry it — which is
+  // what proves the shell used the credential it was handed. The format check
+  // is the real receiver's own (32 bytes base64url, 43 characters).
+  let secret = null
+  // The PREVIOUS line's credential (0.2.2 and earlier): no \`starting\`, a
+  // one-shot token in the reported URL, traded for a cookie. The shell keeps
+  // that path so a kernel rolled back one line still boots, and this switch is
+  // what exercises it.
+  const legacy = process.env.FAKE_WEB_CREDENTIAL === 'legacy'
+  const injections = () => process.env.FAKE_WEB_INJECTIONS === 'missing'
+    ? undefined
+    : [{ kind: 'global', name: '__DSH_BOOT__', value: { entries: [] } }]
   const server = http.createServer((request, response) => {
-    if ((request.url || '').startsWith('/?token=')) {
-      response.writeHead(303, { 'set-cookie': 'dsh=fake-session; Path=/; HttpOnly', location: '/' })
+    const cookie = String(request.headers.cookie || '')
+    const url = new URL(request.url, 'http://x')
+    if (legacy && url.pathname === '/' && url.searchParams.has('token')) {
+      response.writeHead(303, { 'set-cookie': 'dsh-auth-legacy=fake-session; Path=/; HttpOnly', location: '/' })
       response.end()
       return
     }
-    if (new URL(request.url, 'http://x').pathname === '/index.html') {
+    const carries = (secret !== null && cookie.split(';').some((part) => part.trim() === 'dsh-desktop-session=' + secret))
+      || (legacy && cookie.split(';').some((part) => part.trim() === 'dsh-auth-legacy=fake-session'))
+    if (!carries) {
+      response.writeHead(401, { 'content-type': 'text/plain' })
+      response.end('unauthorized')
+      return
+    }
+    if (url.pathname === '/index.html') {
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
       response.end('<html><head></head><body>fake web index</body></html>')
       return
@@ -157,17 +182,27 @@ if (process.env.FAKE_WEB_CONTRACT === 'die') {
     response.writeHead(404)
     response.end()
   })
-  server.listen(0, '127.0.0.1', () => {
-    process.send({
-      type: 'ready',
-      url: 'http://127.0.0.1:' + String(server.address().port) + '/?token=fake-token',
-      injections: process.env.FAKE_WEB_INJECTIONS === 'missing'
-        ? undefined
-        : [{ kind: 'global', name: '__DSH_BOOT__', value: { entries: [] } }],
-    })
-  })
   process.on('message', (message) => {
     if (message && message.type === 'shutdown') { server.close(); process.exit(0) }
+    if (message && message.type === 'desktop-auth') {
+      if (typeof message.secret !== 'string' || !/^[A-Za-z0-9_-]{43}$/u.test(message.secret)) {
+        process.send({ type: 'fatal', message: 'Desktop authentication message is invalid' })
+        setTimeout(() => { process.exit(1) }, 10)
+        return
+      }
+      secret = message.secret
+      fs.writeFileSync(path.join(process.cwd(), '.fake-web-secret.txt'), secret)
+      server.listen(0, '127.0.0.1', () => {
+        process.send({
+          type: 'ready',
+          // No token: the credential arrived over the private IPC channel, and
+          // this is exactly the URL the real host reports on this line.
+          url: 'http://127.0.0.1:' + String(server.address().port) + '/',
+          injections: injections(),
+        })
+      })
+      return
+    }
     // The two task questions the shell now asks before it replaces the app (see
     // DshHost.inspectQuit / askHostTasks). Answered here the way the real host
     // answers them, so the shell's own exchange is exercised end to end rather
@@ -187,6 +222,18 @@ if (process.env.FAKE_WEB_CONTRACT === 'die') {
         active: process.env.FAKE_WEB_TASKS === 'busy' })
     }
   })
+  if (legacy) {
+    // The previous line's report: a token-bearing URL, no credential wait.
+    server.listen(0, '127.0.0.1', () => {
+      process.send({
+        type: 'ready',
+        url: 'http://127.0.0.1:' + String(server.address().port) + '/?token=legacy-one-shot',
+        injections: injections(),
+      })
+    })
+  } else {
+    process.send({ type: 'starting', runId: 'fake-run' })
+  }
 }
 `
 
@@ -512,11 +559,16 @@ test('a web-transport version starts on the child URL contract, office payload a
     // No shape fallback is possible on this transport.
     assert.equal(run.shapes().length, 1)
 
-    // The URL contract reports no dsh version, and the token it carries is a
-    // credential: it may never reach a log line.
+    // The URL contract reports no dsh version, and the CREDENTIAL is the
+    // secret the shell answered `starting` with: it is the session cookie, and
+    // it may never reach a log line.
     assert.equal(run.host.dshVersion, undefined)
-    assert.match(line(logs, 'dsh host: web transport ready at'), /^dsh host: web transport ready at http:\/\/127\.0\.0\.1:\d+$/u)
-    assert.equal(logs.some((entry) => entry.includes('token=fake-token')), false)
+    const origin = line(logs, 'dsh host: web transport ready at').slice('dsh host: web transport ready at '.length)
+    assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/u)
+    const secret = readFileSync(path.join(runtime.projectDir, '.fake-web-secret.txt'), 'utf8')
+    assert.match(secret, /^[A-Za-z0-9_-]{43}$/u, 'the shell sent a 32-byte base64url secret')
+    assert.deepEqual(run.host.webTarget(), { origin, cookie: `dsh-desktop-session=${secret}` })
+    assert.equal(logs.some((entry) => entry.includes(secret)), false, 'the secret must never be logged')
 
     // The whole path runs against the fake child: authenticate, forward, and
     // render the boot rows into the index document it served raw.
@@ -526,6 +578,32 @@ test('a web-transport version starts on the child URL contract, office payload a
     assert.match(html, /fake web index/u)
     assert.ok(html.includes('globalThis["__DSH_BOOT__"] = {"entries":[]}'), 'the boot row reaches the document')
     assert.ok(html.includes('globalThis.__DSH_BOOT_READY__ = Promise.withResolvers()'), 'the client gate is created')
+  } finally {
+    await run.host.stop()
+  }
+})
+
+test('a web child of the previous line still boots through the token exchange', async () => {
+  // The shell keeps the pre-0.2.3-alpha.1 path so a kernel rolled back one line
+  // still boots: a child that never announces `starting` reports a token-bearing
+  // URL, and the shell trades it for a `set-cookie`. The fixture's default speaks
+  // the NEW contract, so without this case nothing exercises the fallback — a
+  // regression there would surface only as a failed rollback on a user's machine.
+  const runtime = fakeWebRuntime('0.1.6-alpha.2', 'accept', { FAKE_WEB_CREDENTIAL: 'legacy' })
+  const logs = []
+  const run = await start(runtime, logs, webStartOptions(runtime))
+  try {
+    const origin = line(logs, 'dsh host: web transport ready at').slice('dsh host: web transport ready at '.length)
+    assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/u)
+    assert.deepEqual(run.host.webTarget(), { origin, cookie: 'dsh-auth-legacy=fake-session' },
+      'the cookie came from the exchange, not from a secret this child never asked for')
+    // The traded cookie is what the forward path attaches; the fixture refuses
+    // every request without it, so a 200 proves the exchange reached the request.
+    const response = await run.host.fetch(new Request('http://dsh-app.local/index.html'))
+    assert.equal(response.status, 200)
+    assert.match(await response.text(), /fake web index/u)
+    // The one-shot token is a credential and may not reach a log line.
+    assert.equal(logs.some((entry) => entry.includes('legacy-one-shot')), false)
   } finally {
     await run.host.stop()
   }

@@ -18,7 +18,7 @@
 
 import { useEffect, useMemo } from 'react'
 import type { ReactNode } from 'react'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { refreshBoard, useBoard } from './board.ts'
 import { statOf } from './daydata.ts'
 import { keyOf, percent, weekKeys } from './format.ts'

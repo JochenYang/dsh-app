@@ -58,11 +58,23 @@
  * positional arguments after `--expose-internals`, and answers `ready` with the
  * authenticated URL plus the index injection table instead of a version.
  *
+ * The web transport's credential moved inside the 0.3.0 line, and the shell is
+ * the side that owns it now: from `0.2.3-alpha.1` the child announces
+ * `{type:'starting'}` first and then WAITS for the parent's
+ * `{type:'desktop-auth', secret}` (32 random bytes, base64url, 43 characters)
+ * before it reads its own argv; the secret IS the session cookie
+ * (`dsh-desktop-session=<secret>`) and the `ready` URL carries no token to
+ * trade. A host older than that line never sends `starting` and still reports
+ * a token-bearing URL, so {@link authenticateHostWeb} stays as the fallback
+ * that keeps a rolled-back kernel bootable — the two paths are told apart by
+ * whether a secret was sent, never by the host version.
+ *
  * The module deliberately holds no Electron state beyond the protocol
  * registration, which is why the whole transport is testable without a window.
  */
 import { protocol } from 'electron'
 import { spawn, type ChildProcess } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync, readFileSync } from 'node:fs'
 import { lstat, mkdir, realpath, rename, rm, symlink, unlink } from 'node:fs/promises'
@@ -82,6 +94,14 @@ export const APP_URL = `${APP_ORIGIN}/index.html`
 
 /** Protocol version this shell speaks; the child refuses anything else. */
 export const HOST_PROTOCOL_VERSION = 3
+
+/**
+ * The cookie name the desktop host's own credential verifier reads
+ * (`@deepseek-ai/dsh-host-authentication-desktop`). It is the kernel's
+ * constant, not this shell's: the value is the startup secret, and the
+ * verifier matches the name exactly, so it must not be renamed here.
+ */
+const DESKTOP_SESSION_COOKIE = 'dsh-desktop-session'
 
 /** Package name of the host, as its own manifest spells it. */
 const HOST_PACKAGE_NAME = '@deepseek-ai/dsh-desktop-host'
@@ -217,6 +237,14 @@ type HostEvent = {
   readonly dshVersion?: string
   readonly url?: string
   readonly injections?: unknown
+} | {
+  /**
+   * The child is up and waiting for its startup credential (0.2.3-alpha.1 and
+   * later). The shell answers with `desktop-auth` exactly once per child; see
+   * the module header.
+   */
+  readonly type: 'starting'
+  readonly runId?: string
 } | {
   readonly type: 'fatal'
   readonly message: string
@@ -1207,6 +1235,13 @@ export class DshHost implements DshAppTarget {
   private transport: HostTransport = DEFAULT_HOST_TRANSPORT
   /** Web transport: what the child reported, before the exchange below. */
   private webReady: { url: string; injections: HostIndexInjection[] } | undefined
+  /**
+   * The startup credential this child was answered with (`starting` →
+   * `desktop-auth`, 0.2.3-alpha.1 and later), which doubles as its session
+   * cookie. Undefined for a host of an older line, whose URL still carries a
+   * token to trade (see {@link openWebSession}).
+   */
+  private desktopAuthSecret: string | undefined
   /** Web transport: where the child is and how to reach it; undefined until authenticated. */
   private webSession: HostWebSession | undefined
   private stderrTail = ''
@@ -1255,6 +1290,13 @@ export class DshHost implements DshAppTarget {
       await this.readyPromise
       return
     }
+    // One credential per CHILD, so a reused instance starts clean: `stop()` and
+    // `resetAttempt()` clear it too, but a failed attempt can leave the field
+    // set while the child is already gone, and the next child's `starting`
+    // would then be read as a duplicate and ignored (its 90 s wait would time
+    // out). Today `DshServer.start()` builds a new DshHost per start, so this
+    // is the re-entrancy contract rather than a live path.
+    this.desktopAuthSecret = undefined
     const version = hostPackageVersion(this.options.runtimeDir)
     const decision = decideArgShape(version)
     const transport = decideTransport(version)
@@ -1434,21 +1476,35 @@ export class DshHost implements DshAppTarget {
   }
 
   /**
-   * Trade the URL the child reported for a session cookie, and keep the boot
-   * rows that came with it.
+   * Establish the session the window's requests ride: the origin the child
+   * reported, and the cookie every forwarded request must carry.
    *
-   * Both halves are start conditions: a host whose URL cannot be authenticated
-   * answers every forwarded request with a refusal, so the start fails here
-   * rather than at the first page load. The URL itself is never kept or logged
-   * — it carries a spent token, and only its origin is worth a line.
+   * Two credential generations, told apart by what this child was sent, never
+   * by a version comparison:
+   *
+   *   - 0.2.3-alpha.1 and later: the shell answered the child's `starting` with
+   *     a secret, and that secret IS the cookie (`dsh-desktop-session=<secret>`).
+   *     Nothing is fetched here — there is no token in the URL to spend.
+   *   - older hosts: the URL carries a one-shot token that is traded for a
+   *     `set-cookie` ({@link authenticateHostWeb}). Kept so a kernel rolled
+   *     back to the previous line still boots.
+   *
+   * Both halves are start conditions: a host whose session cannot be
+   * established answers every forwarded request with a refusal, so the start
+   * fails here rather than at the first page load. A URL carrying a token is
+   * never kept or logged — only its origin is worth a line.
    */
-  private async openWebSession(): Promise<void> {    const ready = this.webReady
+  private async openWebSession(): Promise<void> {
+    const ready = this.webReady
     if (ready === undefined) throw new Error('dsh host: the web transport reported ready without a URL')
-    const auth = await withDeadline(
-      authenticateHostWeb(ready.url),
-      HOST_READY_TIMEOUT_MS,
-      `dsh host did not answer its own authentication URL within ${String(HOST_READY_TIMEOUT_MS / 1000)}s`,
-    )
+    const secret = this.desktopAuthSecret
+    const auth = secret === undefined
+      ? await withDeadline(
+        authenticateHostWeb(ready.url),
+        HOST_READY_TIMEOUT_MS,
+        `dsh host did not answer its own authentication URL within ${String(HOST_READY_TIMEOUT_MS / 1000)}s`,
+      )
+      : { origin: new URL(ready.url).origin, cookie: `${DESKTOP_SESSION_COOKIE}=${secret}` }
     this.webSession = { ...auth, injections: ready.injections, appOrigin: APP_ORIGIN }
     this.options.onLog?.(`dsh host: web transport ready at ${auth.origin}`)
   }
@@ -1491,6 +1547,7 @@ export class DshHost implements DshAppTarget {
     this.stopping = false
     this.version = undefined
     this.webReady = undefined
+    this.desktopAuthSecret = undefined
     this.webSession = undefined
     this.stderrTail = ''
     this.failureReported = false
@@ -1693,6 +1750,7 @@ export class DshHost implements DshAppTarget {
     this.requestPipe = undefined
     this.responsePipe = undefined
     this.webReady = undefined
+    this.desktopAuthSecret = undefined
     this.webSession = undefined
   }
 
@@ -1928,6 +1986,35 @@ export class DshHost implements DshAppTarget {
         this.version = message.dshVersion
         this.settleReady()
         return
+      case 'starting': {
+        // The child is waiting for its startup credential (0.2.3-alpha.1 and
+        // later; see the module header). One secret per child: the child's own
+        // receiver refuses a second delivery, so only the first `starting` is
+        // answered. A host of an older line never sends this tag and gets the
+        // token exchange instead.
+        if (this.transport !== 'web' || this.desktopAuthSecret !== undefined) return
+        const child = this.child
+        if (child === undefined || !child.connected) return
+        const secret = randomBytes(32).toString('base64url')
+        try {
+          child.send({ type: 'desktop-auth', secret }, (error) => {
+            if (error === null) return
+            // The IPC error's own message stays OUT of the failure text: it is
+            // rendered in the status line and the failure card, and Node's
+            // serialization errors are not guaranteed to be message-free
+            // (upstream's desktop app discards them for the same reason). The
+            // cause still reaches the log, where `redact` applies.
+            this.options.onLog?.(`dsh host: credential send failed: ${redact(error.message)}`)
+            this.fail(new Error('dsh host did not accept its startup credential'))
+          })
+        } catch (error) {
+          this.options.onLog?.(`dsh host: credential send failed: ${redact(errorOf(error, 'credential send').message)}`)
+          this.fail(new Error('dsh host did not accept its startup credential'))
+          return
+        }
+        this.desktopAuthSecret = secret
+        return
+      }
       case 'fatal':
         this.fail(new Error(redact(message.message)))
         return
@@ -2028,6 +2115,11 @@ function isHostEvent(message: unknown): message is HostEvent {
       // started this child on, and refuses the other one by name.
       return (typeof message.protocolVersion === 'number' && typeof message.dshVersion === 'string')
         || typeof message.url === 'string'
+    case 'starting':
+      // The credential wait (0.2.3-alpha.1 and later). The runId is optional:
+      // it exists for the child's own diagnostics, and the shell's only duty on
+      // this tag is to answer it with the secret.
+      return message.runId === undefined || typeof message.runId === 'string'
     case 'fatal':
       return typeof message.message === 'string'
     case 'shutdown-complete':

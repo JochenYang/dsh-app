@@ -586,8 +586,10 @@ export function apply(ctx: Context): void {
   //     sub-dispatch, whose contexts the executor ferries to the outer result. The
   //     plan first scoped the note to model-direct calls, which in that
   //     configuration is never. The cap keeps a script that loops over fifty names
-  //     from appending fifty lines; keyed by `parent` rather than by a "last root
-  //     seen" slot, two outer calls running side by side cannot reset each other.
+  //     from appending fifty lines; keyed by the enclosing execution's TOKEN
+  //     rather than by a "last root seen" slot, two outer calls running side by
+  //     side cannot reset each other. (`exec.parent` became `{ token, host }` on
+  //     the 0.2.3 line; the token is the identity, the object is not.)
   //   - the graph is `current` with no check pending: a line number from a graph an
   //     edit has just outrun is the one thing a note must never give.
   //
@@ -616,9 +618,10 @@ export function apply(ctx: Context): void {
     // The cap before the memory, and only a note that is actually appended counts:
     // a name the cap skipped has not been "told about" and keeps its turn for a
     // later call, and a repeat consumes nothing.
-    const under = exec.parent === undefined ? 0 : notesUnder.get(exec.parent) ?? 0
+    const parentToken = exec.parent?.token
+    const under = parentToken === undefined ? 0 : notesUnder.get(parentToken) ?? 0
     if (under >= MAX_NOTES_PER_CALL || !searchNotes.shouldNote(exec.agent, pattern)) return decision
-    if (exec.parent !== undefined) notesUnder.set(exec.parent, under + 1)
+    if (parentToken !== undefined) notesUnder.set(parentToken, under + 1)
     usage.bump(cwd, 'grepNotes')
     return {
       ...decision,

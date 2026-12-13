@@ -18,7 +18,7 @@
  */
 
 import type { ReactNode } from 'react'
-import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { runSummary, statOf, tierOf } from './daydata.ts'
 import { partsOf, yearGrid, yearMonthLabels } from './format.ts'
 import type { Translate } from './translate.ts'

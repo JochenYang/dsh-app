@@ -345,9 +345,16 @@ export interface SessionQueryLike {
   }>
 }
 
-/** Structural slice of ctx.tools: enough to report agent-tool availability. */
+/**
+ * Structural slice of ctx.tools: enough to report agent-tool availability.
+ *
+ * `get(name)` is the registry's own resolution of one entry since the 0.2.3
+ * line — `schemas()` was removed with the tool-registry roots rework, and a
+ * slice that still called it answered `is not a function` out of this route
+ * (measured: the smoke's `archives: search` check, HTTP 500 `search-failed`).
+ */
 export interface ToolsLike {
-  schemas(): ReadonlyArray<{ name: string }>
+  get(name: string): { readonly name: string } | undefined
 }
 
 /** GET /search response value: hits + whether the agent-side session_search tool is mounted. */
@@ -365,19 +372,22 @@ export interface ArchiveSearchResult {
 }
 
 /**
- * Structural slice of the sessionProjectionCache (zero-I/O title lookup).
+ * Structural slice of `ctx.sessionProjections` (zero-I/O title lookup).
  *
- * Upstream signature: `cachedSnapshot(meta, inheritedEventCount, keys?)` —
- * the inherited-event count is a required branded `SessionLogOffset`; passing
- * `undefined` makes the brand constructor throw. Archive listings feed the
- * cold-path with `0` (the upstream list route uses the same default: a value
- * of 0 skips nothing and reads the folded/title snapshot at the record base).
+ * Upstream signature: `getProjectionsFromCache(header, keys?, options?)` —
+ * it runs each unit's `view` on the state the session-data provider decodes
+ * from the projection cache's rows, opening no log. `acceptLowerFormatVersion`
+ * is what keeps a record written under an earlier Session format readable,
+ * which is exactly what the retired `cachedSnapshot` / `cachedPredecessorTitle`
+ * pair used to do; only `title` is trusted across that edge (its text is
+ * invariant there), so the selection names it alone.
  */
-export interface ProjectionCacheLike {
-  cachedSnapshot(
-    meta: SessionHeaderLike,
+export interface SessionProjectionsLike {
+  getProjectionsFromCache(
+    header: SessionHeaderLike,
     keys?: readonly string[],
-  ): { values: { title?: string | null } } | undefined
+    options?: { readonly acceptLowerFormatVersion?: boolean },
+  ): { readonly values: { readonly title?: string | null } } | undefined
 }
 
 /** Route-layer dependencies, injected by the host half. */
@@ -385,7 +395,7 @@ export interface ArchiveRoutesOptions {
   persistence: PersistenceLike
   registry: WorkspaceRegistryLike
   sessions: SessionsLike | undefined
-  projectionCache: ProjectionCacheLike | undefined
+  projections: SessionProjectionsLike | undefined
   /**
    * Absolute trash root (`$DSH_HOME/storages/dsh-app-plugin-archives/trash`).
    *
@@ -618,7 +628,7 @@ async function listArchives(options: ArchiveRoutesOptions): Promise<ArchiveList>
     // backend provides); the rc-line kernel no longer exposes per-session
     // artifact paths, so directory walks are gone.
     const sizeBytes = entrySizeBytes(entry)
-    const cachedTitle = options.projectionCache?.cachedSnapshot(header)?.values.title
+    const cachedTitle = cachedTitleOf(options.projections, header)
     const session: ArchivedSession = {
       id,
       createdAt: header.createdAt,
@@ -758,9 +768,16 @@ async function locatedSessionDir(root: string, id: string): Promise<DirLookup> {
   return { kind: 'absent' }
 }
 
-/** Projection-cached title of one listed session (empty when none was generated). */
-function cachedTitle(options: ArchiveRoutesOptions, listed: unknown): string {
-  const title = options.projectionCache?.cachedSnapshot(listedHeader(listed))?.values.title
+/**
+ * Projection-cached title of one listed session (empty when none was generated).
+ *
+ * One shared helper for the two listing paths: a cache read that answers
+ * nothing — no record, an unreadable row, a missing seam — is an empty title,
+ * never a failed listing.
+ */
+function cachedTitleOf(projections: SessionProjectionsLike | undefined, header: SessionHeaderLike): string {
+  const snapshot = projections?.getProjectionsFromCache(header, ['title'], { acceptLowerFormatVersion: true })
+  const title = snapshot?.values.title
   return typeof title === 'string' ? title : ''
 }
 
@@ -1074,7 +1091,7 @@ async function deleteArchives(
     const listed = entries.get(member.id)
     return {
       sessionId: member.id,
-      title: listed === undefined ? '' : cachedTitle(options, listed),
+      title: listed === undefined ? '' : cachedTitleOf(options.projections, listedHeader(listed)),
       dirPath: member.dir,
       sizeBytes: member.sizeBytes,
       archived: member.archived,
@@ -1738,8 +1755,17 @@ export function registerArchiveRoutes(connectionFetch: HostConnectionFetch, opti
         cwd: typeof hit.header.cwd === 'string' ? hit.header.cwd : '',
         snippet: typeof hit.bestMatch?.snippet === 'string' ? hit.bestMatch.snippet : '',
       }))
-      const agentToolAvailable = options.tools !== undefined
-        && options.tools.schemas().some((schema) => schema.name === 'session_search')
+      // Availability is informational: `get` resolves through the scope's
+      // selected root, which can be missing or unloaded, and that must not turn
+      // a working search into a 500.
+      let agentToolAvailable = false
+      if (options.tools !== undefined) {
+        try {
+          agentToolAvailable = options.tools.get('session_search') !== undefined
+        } catch {
+          agentToolAvailable = false
+        }
+      }
       return ok({ items, agentToolAvailable } satisfies ArchiveSearchResult)
     } catch (error: unknown) {
       const detail = error instanceof Error ? error.message : String(error)

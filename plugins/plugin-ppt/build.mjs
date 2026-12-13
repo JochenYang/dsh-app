@@ -21,7 +21,14 @@ import { buildDual } from '../build-lib.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
-await buildDual(here, '@dsh-app/plugin-ppt')
+// The Office menu's ranker is the kernel's `TextSearchIndex`
+// (`@deepseek-ai/dsh-util-text-search`). That package is NOT in the browser
+// module table — only a Web composition's materialized packages are — so a
+// client half that `require`s it would throw `missed the module table` at
+// load and take the PPT capsule and the `/` menu down with it. It is therefore
+// bundled into `lib/client.js` (with `fuzzysort`, its own dependency); the
+// host half still resolves it from node_modules, where nothing is missing.
+await buildDual(here, '@dsh-app/plugin-ppt', { inline: ['@deepseek-ai/dsh-util-text-search'] })
 
 // ESM require handoff for the bundled CJS dependency (idempotent).
 const indexFile = join(here, 'lib', 'index.js')

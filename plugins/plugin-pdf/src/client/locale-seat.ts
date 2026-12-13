@@ -16,7 +16,7 @@
  */
 
 import { useSyncExternalStore } from 'react'
-import type { LocaleNamespaceMap, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { LocaleNamespaceMap, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { NS } from './locales.ts'
 
 /** The locale-runtime slice the capsule needs. */

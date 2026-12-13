@@ -42,7 +42,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import type { PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { WorkspaceEntry, WorkbenchEntryProblem, WorkbenchEntryStatus } from './entry.ts'
 import { NS } from './locales.ts'
 

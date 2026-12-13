@@ -45,7 +45,7 @@ import { installWorkspaceLaunch } from './client/workspace-launch.ts'
 import { mountWhaleBackground } from './client/whale-background.ts'
 // The ledger projection reads each tab entry's registered label, which a
 // thunk re-evaluates per read so the strip follows the active locale.
-import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
+import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SettingsDescribeFace, SettingsSchemaService } from '@deepseek-ai/dsh-client-ui-settings/client'
 
 // The locale namespace table lives in ui-slots: this merge is what makes
@@ -53,7 +53,7 @@ import type { SettingsDescribeFace, SettingsSchemaService } from '@deepseek-ai/d
 // any dictionary of the pair fails this package's typecheck, and the same
 // union constrains each page's `t` seat. One namespace carries all three page
 // dictionaries; their `diag.` / `maint.` / `adv.` key prefixes keep them apart.
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Brand client-plugin copy: the maintenance container, its diagnostics tab, Advanced Models, and About. */
     [NS]: DiagnosticsKey | MaintenanceKey | AdvancedModelsKey | AboutKey
@@ -70,7 +70,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 // mixes CRLF and LF), so plugin-client-ui/tests/settings-merge.test.ts compares
 // them modulo line endings and fails if one drifts.
 // BEGIN maintenance-tab-slot
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     'settings.dsh-app-maintenance.tab': {
       kind: 'list'

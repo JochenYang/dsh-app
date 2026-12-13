@@ -26,8 +26,8 @@
  *       `dsh` run or an older shell. The settings page shows the desktop-feature
  *       status from this without a probe of its own.
  *   POST /desktop/open-in-folder   `{ path }`           → 200 `{ ok: true }`
- *     — served by the KERNEL: `session.openWorkspacePath({ path, action:
- *       'reveal' })` spawns Explorer / Finder / the Linux file manager. No
+ *     — served by the KERNEL: `desktopFiles.open({ path, action: 'reveal' })`
+ *       spawns Explorer / Finder / the Linux file manager. No
  *       desktop on this host → 200 `unsupported`.
  *   POST /desktop/pick-directory   `{}`                 → 200 `{ ok: true, path: string | null }`
  *     — served by the KERNEL's `directoryPicker` (`native` backend only).

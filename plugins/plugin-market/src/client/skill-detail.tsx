@@ -14,7 +14,7 @@
  */
 
 import type { ReactNode } from 'react'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Translate } from './messages.ts'
 import type { SkillDetailEntry } from './api.ts'
 import { Spinner } from './spinner.tsx'

@@ -5,11 +5,13 @@
  *
  * An action naming a native gesture has to find the seam that owns it:
  *
- *   - reveal a path → `ctx.sessionController.openWorkspacePath({ path, action:
- *     'reveal' })`, which spawns Explorer / Finder / the Linux file manager
- *     through `dsh-native-command`. The same service answers whether this host
- *     has a desktop at all (`canOpenWorkspacePath`), which is what turns "no
- *     desktop here" into a stable `unsupported` instead of a failed spawn.
+ *   - reveal a path → `ctx.desktopFiles.open({ path, action: 'reveal' })`, which
+ *     spawns Explorer / Finder / the Linux file manager through
+ *     `dsh-native-command`. The same service answers whether this host has a
+ *     desktop at all (`canOpen`), which is what turns "no desktop here" into a
+ *     stable `unsupported` instead of a failed spawn. (Up to 0.2.2 this was
+ *     `ctx.sessionController.openWorkspacePath` / `canOpenWorkspacePath`; the
+ *     0.2.3 line moved both onto `@deepseek-ai/dsh-api-workspace-files`.)
  *   - pick a directory → `ctx.directoryPicker`, a capability seam whose `native`
  *     backend opens one OS chooser on the host's display. A composition carrying
  *     only the `browse` backend (a remote deployment) answers `unsupported`: the
@@ -28,18 +30,18 @@
 import type { HostText } from './host-text.js'
 
 /**
- * The kernel's session controller, as far as this module reads it
- * (`ctx.sessionController` in `@deepseek-ai/dsh-api-session-controller`).
+ * The kernel's desktop file service, as far as this module reads it
+ * (`ctx.desktopFiles` in `@deepseek-ai/dsh-api-workspace-files`).
  */
-export interface SessionOpener {
+export interface DesktopFilesLike {
   /** Whether this host can hand a path to a native opener at all. */
-  canOpenWorkspacePath(): boolean
+  canOpen(): boolean
   /**
    * Open or reveal one path on the host's display.
    * @param request - the path, and `reveal` to select it in its file manager.
    * @param signal - caller lifetime; abort terminates the native command.
    */
-  openWorkspacePath(
+  open(
     request: { readonly path: string; readonly action?: 'reveal' },
     signal: AbortSignal,
   ): Promise<{ readonly opened: boolean }>
@@ -64,7 +66,7 @@ export interface DirectoryPicker {
  * re-injects its own environment on every start, so nothing here is cached.
  */
 export interface NativeSeams {
-  opener(): SessionOpener | undefined
+  opener(): DesktopFilesLike | undefined
   picker(): DirectoryPicker | undefined
 }
 
@@ -100,13 +102,13 @@ export type NativeOutcome =
  */
 export async function revealInFileManager(seams: NativeSeams, path: string): Promise<NativeOutcome> {
   const opener = seams.opener()
-  if (opener === undefined || typeof opener.canOpenWorkspacePath !== 'function') return { kind: 'unsupported' }
-  if (!opener.canOpenWorkspacePath()) return { kind: 'unsupported' }
+  if (opener === undefined || typeof opener.canOpen !== 'function') return { kind: 'unsupported' }
+  if (!opener.canOpen()) return { kind: 'unsupported' }
   try {
     // `reveal`, not a plain open: the action selects the path in its folder,
     // which is what the caller's gesture means. A plain open would hand a
     // directory to its default application instead.
-    await opener.openWorkspacePath({ path, action: 'reveal' }, AbortSignal.timeout(NATIVE_TIMEOUT_MS))
+    await opener.open({ path, action: 'reveal' }, AbortSignal.timeout(NATIVE_TIMEOUT_MS))
     return { kind: 'ok', payload: {} }
   } catch (error) {
     return { kind: 'failed', host: failureHost(error, NATIVE_TIMEOUT_MS) }

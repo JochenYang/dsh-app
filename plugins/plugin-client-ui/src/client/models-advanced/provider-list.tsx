@@ -13,7 +13,7 @@
  */
 
 import type { ReactNode } from 'react'
-import { Button, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { iconForProvider, ProviderMark } from './provider-mark.tsx'
 import { IconChevronRight, IconPin, IconPlus, IconRefresh, IconSpinner } from './icons.tsx'
 import type { Translate } from './messages.ts'

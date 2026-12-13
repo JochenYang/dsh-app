@@ -358,11 +358,18 @@ asserted in both the build and CI — see `docs/agents/build-and-release.md` §3
   kernel child. Two transports carry that forward, chosen by the host package's
   own version: up to `0.1.6-alpha.1` the web surface travels over fd3/fd4 byte
   pipes and **no port is bound** (`src/main/desktop-host.ts`); from
-  `0.1.6-alpha.2` on, the child binds its own loopback port, reports an
-  authenticated URL over IPC, and the shell exchanges that URL for a cookie and
-  forwards with it (`src/main/host-web.ts`). That line's child is reachable from
-  the rest of the machine, and the shell's own origin model — the scheme, the
-  window URL, the action route — is unchanged by either transport.
+  `0.1.6-alpha.2` on, the child binds its own loopback port and the shell
+  forwards with a session cookie (`src/main/host-web.ts`). Where that cookie
+  comes from depends on the line. From `0.2.3-alpha.1` the child announces
+  `{type:'starting'}` over IPC and waits for the shell's `{type:'desktop-auth',
+  secret}` — 32 random bytes the SHELL generates — and that secret IS the cookie
+  (`dsh-desktop-session=<secret>`); nothing is fetched to obtain it. An older
+  child instead reports a token-bearing URL, which the shell trades for a
+  `set-cookie`; that path is kept so a kernel rolled back to the previous line
+  still boots. The two are told apart by whether a secret was sent, never by a
+  version comparison. That line's child is reachable from the rest of the
+  machine, and the shell's own origin model — the scheme, the window URL, the
+  action route — is unchanged by either transport.
 - The URL transport is not only a proxy: the client's own stream is a WebSocket
   straight to the child. The boot document carries
   `globalThis.__DSH_TRANSPORT__ = { ownsHost: true, streamBaseUrl }` (the row
@@ -376,7 +383,8 @@ asserted in both the build and CI — see `docs/agents/build-and-release.md` §3
   connection lost, retry` in the client console.
 - Health = the child reports `{type:'ready'}` on the IPC channel within 90 s
   (`HOST_READY_TIMEOUT_MS`); on the URL transport the start then also
-  authenticates that URL (same deadline) before it resolves.
+  establishes that session (same deadline; a token exchange on an older line,
+  the IPC secret on the current one) before it resolves.
 - Crash → restart with backoff; repeated failure → kernel rollback. A crash
   during startup is reported once (through the rejected `start()`), not twice.
 - Shutdown: SIGTERM → 8 s grace → SIGKILL; logs tee'd to

@@ -127,7 +127,7 @@ describe('the confirmation dialog', () => {
     // handling, Escape and the modal layer are the primitive's. A hand-rolled
     // frame gets the tokens right and the composition wrong, and its autoFocus
     // on the destructive button let Enter confirm a dialog opened from the keyboard.
-    assert.match(dialog, /import \{ Button, Modal \} from '@deepseek-ai\/dsh-client-ui-primitives'/u)
+    assert.match(dialog, /import \{ Button, Modal \} from '@deepseek-ai\/dsh-client-ui-primitives\/client'/u)
     assert.match(dialog, /<Modal\b/u)
     assert.match(dialog, /<Button\b/u)
     assert.match(dialog, /data-modal-autofocus/u, 'the initial focus is the CANCEL button')

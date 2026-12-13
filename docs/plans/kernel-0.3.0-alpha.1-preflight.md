@@ -1,11 +1,13 @@
 # 内核线 0.3.0-alpha.1：预适配结论
 
-- Status: planned
+- Status: superseded
+- Superseded by: [`kernel-0.3.0-rc.1-upgrade.md`](kernel-0.3.0-rc.1-upgrade.md)（2026-12-12 在 `0.3.0-rc.1` 上执行完毕；
+  该记录另列了本文没写到的四处：kit 钉版 0.2.5、主运行时锁的 Node、swarm 的 `continuable` 标志、两处导出门禁对 `/client` 失明）
 - Plan date: 2026-11-22（alpha.1 基线；alpha.2 增量 2026-11-23，§0.3；alpha.3 增量 2026-11-28，§0.4；
-  alpha.4 增量 2026-12-05，§0.5；0.3.0-alpha.1 增量 2026-12-11，§0.6）
-- Note: 结论是 2026-12-11 对 `0.3.0-alpha.1` 的实测与静态快照，**本轮不升线**（理由见 §0.2、D8）。
+  alpha.4 增量 2026-12-05，§0.5；0.3.0-alpha.1 增量 2026-12-11，§0.6；rc.1 增量 2026-12-12，§0.7）
+- Note: 结论是 2026-12-12 对 `0.3.0-rc.1` 的实测与静态快照，**本轮不升线**（理由见 §0.2、D8）。
   换线日按 §8 执行；若届时目标已是 `0.3.0-rc.N`，先对它重跑预检——本文的载荷与声明结论只对
-  0.2.3-alpha.1…alpha.4 与 0.3.0-alpha.1 负责。
+  0.2.3-alpha.1…alpha.4 与 0.3.0-alpha.1 负责（rc.1 的增量见 §0.7）。
 - Note-2: 本文件原名 `kernel-0.2.3-alpha.1-preflight.md`。上游把 0.2.3 线停在 alpha.4，随后直接发
   `0.3.0-alpha.1`（minor 跳了一档），预适配目标随之改成 0.3.0；alpha.1–alpha.3 的历史结论保留在原段落里，
   凡被后续增量推翻的，都在对应 C 项或 §4 就地更正。
@@ -152,6 +154,23 @@ vendor：cordis 4.2.0-alpha.4、schemastery 3.20.0-alpha.4（预检按 peer 报 
 **C14**（`desktopFiles` 接管 brand 的 reveal）、**C15**（`models` Remote 接管 client-ui 的模型目录）、
 **C16**（`exec.parent` 变成对象）、**C17**（三条新 peer 的 devDependencies 补齐）、
 **C18**（cordis 事件隔离与投影发布的行为面）。已有的 C3、C7、C9、C10–C12 全部继续成立，只需按下文更新数字。
+
+### 0.7 rc.1 增量（2026-12-12）`[实测]`
+
+```
+npm dist-tags @deepseek-ai/dsh → { alpha: 0.3.0-alpha.1, latest: 0.2.2-rc.5, next: 0.3.0-rc.1 }
+0.3.0-rc.1 发布：2026-12-12T14:07:07Z；engines 不变（^24.22.3 || >=26.13.1）
+α1..rc1：21 提交（含 merge）；693 文件，+3342 / −3647
+vendor 落到稳定版：cordis 4.2.0、schemastery 3.20.0、cosmokit 1.10.0（预发布后缀全部去掉）
+包：删除 `experimental/client-ui-rewind` 一个目录（整包退役），无新增
+组合：base / web-app 的 row id 与 alpha.1 完全相同
+升级指南：新增 1 篇（`v0.3.0-alpha.1/client-ui-rewind-removed`），判为无关
+预检：8 blocker / 2 ADAPT / 20 note——与 alpha.4 同一组，cordis 一项从「预发布范围」变为稳定 `~4.2.0`
+```
+
+rc.1 相对 alpha.1 只是把 vendor 落到稳定版，前面那四个 blocker 一个没少也一个没多；真正执行时
+多出的四处（K1 kit 0.2.5、K2 主运行时 Node、K3 swarm 标志、K4 导出门禁失明）都写在执行记录里。
+`client-ui-rewind` 整包删除让 §5 的 D10 作废（无需再评估是否挂载）。
 
 ## 1 上游这一线动了什么
 
@@ -644,6 +663,11 @@ import）与占位包需要导出的东西不变，前提成立。上游 `packag
 desktop-host 的构建配置、四个 vendored 版本（cordis 4.1.0、schemastery 3.19.0、cosmokit 1.9.0、loader 1.1.0）
 均未变；`@deepseek-ai/dsh-web-frontend@0.2.3-alpha.1` 已发布。
 
+> **更正（2026-12-12，执行时）**：本节只对 alpha.1 成立。alpha.3 起 kit 已到 `0.2.4`，`0.3.0-alpha.1` 到
+> **`0.2.5`**——`DESKTOP_OFFICE_KIT_VERSION` 必须跟着抬，否则构建用 `overrides` 强制旧 kit，新内核跑在旧引擎上，
+> 而它首次使用时才解析 kit，类型门禁与启动都不报。预检因此新增 `office-kit` 一项。详见
+> [`kernel-0.3.0-rc.1-upgrade.md`](kernel-0.3.0-rc.1-upgrade.md) §3 K1。
+
 **其余 52 篇指南的关键词与命中数**（`git grep`，范围 `src plugins/*/src plugins/*/tests scripts test`）：
 CUA 7 篇、cordis-root、两篇 package-export-cleanup、forge 3 篇、PTC 各篇、`create_worktree`、`parentSource`、
 `facets`、`inspectSession|observeSession`、`working_directory`（仅注释）、`list_agents`（仅注释）、
@@ -661,6 +685,12 @@ CUA 7 篇、cordis-root、两篇 package-export-cleanup、forge 3 篇、PTC 各�
   `maxParallel`、`ToolExecutionSource`、`reject(name,nested)`）**0 命中**；`ToolDefinition.guidance` 是新增
   可选成员（预检 note）。`tools/pre-execute|execute|post-execute` 监听器在 codegraph / hooks / rewind 三处，
   事件载荷未变（预检 declarations 无相关发现），换线日真机复验。
+  > **更正（2026-12-12，真机首启）**：`schemas` 这条「0 命中」是**错的**。`plugin-archives` 有一处
+  > `options.tools.schemas()`（`routes.ts:350,1752`），被写成结构切片（本地 `ToolsLike` 接口 + `ctx.get('tools')`
+  > 的 `as` 窄化），所以 grep 名字与类型门禁都看不见；首次 `verify` 的真机启动把它报成
+  > `/search` 的 HTTP 500（`options.tools.schemas is not a function`）。已改用注册表自己的
+  > `get(name)`，并补了 `/search` 的单测（此前该路由**没有任何正向用例**）。教训归 AGENTS §9
+  > 「slices 与 `as unknown as` 绕过类型门禁」——结构切片的每一次换线都要按真机 smoke 兜底。
 - `conversation-focus-kinds`：`ConversationFocus` / `accepts` / `openView` 在本仓 0 命中——两个
   `conversation.view` 注册（代码图谱 Files、侧边栏 Git）走 slot，不用 request/focus。
 - `general-settings-group-slots`：`settings.general.item` 只命中 `node_modules`；本仓的设置节全部走顶层

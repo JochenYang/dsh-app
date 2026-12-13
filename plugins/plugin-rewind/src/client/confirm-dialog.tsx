@@ -58,7 +58,7 @@
 
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, DiffBlock, Modal, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, DiffBlock, Modal, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { FileChangePreview, RecallMode, RevertPlan } from '../wire.ts'
 import { coverageSentence } from './messages.ts'
 import type { RewindKey } from './locales.ts'

@@ -19,7 +19,7 @@ import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: pulls this tab's SlotMap entry (declared by the section owner)
 // and the slot utility prop faces into this compilation unit.
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the locale runtime's Context merge (ctx.locale).
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { PresetsSection } from './client/presets-section.tsx'
@@ -31,7 +31,7 @@ import { adoptStyles } from './client/styles.ts'
 // `ctx.locale.register`/`bind` key-checked — a key missing from (or extra in)
 // either dictionary of the pair fails this package's typecheck, and the same
 // union constrains the page's `t` seat.
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Preset-packages page copy (the tab label and the whole page). */
     [PRESETS_NS]: PresetsKey
@@ -54,7 +54,7 @@ const SECTION_ID = 'dsh-app-presets'
 // mixes CRLF and LF), so plugin-client-ui/tests/settings-merge.test.ts compares
 // them modulo line endings and fails if one drifts.
 // BEGIN maintenance-tab-slot
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     'settings.dsh-app-maintenance.tab': {
       kind: 'list'

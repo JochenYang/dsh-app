@@ -14,7 +14,7 @@
  * @module @dsh-app/plugin-market/client/messages
  */
 
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { HostText } from '../errors.ts'
 import { NS, type MarketKey } from './locales.ts'
 

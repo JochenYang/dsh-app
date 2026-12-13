@@ -68,13 +68,17 @@ import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-client-connection'
 // Type-only: pulls the sessionPersistence Context merge into scope.
 import type {} from '@deepseek-ai/dsh-session-persistence'
+// Type-only: pulls the sessionProjections Context merge into scope. The listing
+// reads the registry through a structural slice, so this import is what makes a
+// rename on the kernel side a type error here instead of an empty title.
+import type {} from '@deepseek-ai/dsh-session-projection'
 // Type-only: pulls the workspaceRegistry Context merge into scope.
 import type {} from '@deepseek-ai/dsh-workspace'
 import {
   registerArchiveRoutes,
   runRetentionSweep,
   type ArchiveRoutesOptions,
-  type ProjectionCacheLike,
+  type SessionProjectionsLike,
   type SessionQueryLike,
   type SessionsLike,
   type ToolsLike,
@@ -166,7 +170,12 @@ export function apply(ctx: Context): void {
     // object so the route layer stays kernel-agnostic. Optional — without it the
     // tree comes from the persisted headers' `parentSession` + `origin` pair.
     subagents: ctx.get('subagents') as SubagentCatalogLike | undefined,
-    projectionCache: ctx.get('sessionProjectionCache') as ProjectionCacheLike | undefined,
+    // The kernel's projection registry, for the listing's zero-I/O title read
+    // (`getProjectionsFromCache`): 0.3.0 moved that read here from the projection
+    // cache, whose read faces are gone. Optional and resolved by name for the
+    // same reason as the seams above — without it the listing answers untitled
+    // rows instead of the plugin refusing to start.
+    projections: ctx.get('sessionProjections') as SessionProjectionsLike | undefined,
     // Session full-text search + agent-tool availability (opt-in overlay):
     // without them /search answers 503 and agentToolAvailable stays false.
     sessionQuery: ctx.get('sessionQuery') as SessionQueryLike | undefined,

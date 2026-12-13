@@ -150,7 +150,7 @@ test('the confirmation composes the host primitives instead of redrawing them', 
   // and DiffBlock are the host's own; they bring the mask, blur, elevation, close
   // affordance, focus handling, Escape, the modal layer, and real line-level diff
   // marking.
-  assert.match(dialogSource, /import \{ Button, DiffBlock, Modal, SegmentedControl \} from '@deepseek-ai\/dsh-client-ui-primitives'/u)
+  assert.match(dialogSource, /import \{ Button, DiffBlock, Modal, SegmentedControl \} from '@deepseek-ai\/dsh-client-ui-primitives\/client'/u)
   assert.match(dialogSource, /<Modal\b/u)
   assert.match(dialogSource, /<Button\b/u)
   assert.match(dialogSource, /<DiffBlock\b/u)

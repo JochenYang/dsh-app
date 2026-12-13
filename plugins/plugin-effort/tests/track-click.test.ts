@@ -68,7 +68,7 @@ test('source rule: the track carries a click handler that stops propagation', ()
  * state while the CSS rule stayed correct.
  */
 test('source rule: the hint rides the kernel Tooltip, not a native title', () => {
-  assert.match(slider, /import \{[^}]*\bTooltip\b[^}]*\} from '@deepseek-ai\/dsh-client-ui-primitives'/u, 'the themed tooltip is not imported')
+  assert.match(slider, /import \{[^}]*\bTooltip\b[^}]*\} from '@deepseek-ai\/dsh-client-ui-primitives\/client'/u, 'the themed tooltip is not imported')
   // The hint is the Tooltip's own label, on the opening tag: loose about where
   // the dictionary lookup lives (it could be hoisted to a const), strict about
   // which element carries it.

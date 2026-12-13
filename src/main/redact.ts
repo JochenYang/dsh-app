@@ -39,6 +39,14 @@ export function redact(line: string): string {
     // runs to the end of the line — attributes are part of the value — and
     // `[ \t]*` (not `\s*`) keeps it from eating the line break.
     .replace(/(set-cookie[ \t]*:[ \t]*)(?!\[redacted\]).*/gi, '$1[redacted]')
+    // The shell's OWN session cookie, in a request header or bare: since
+    // 0.2.3-alpha.1 the value is the startup secret the child's verifier
+    // matches, and the older line's `dsh-auth-*` token cookie is the same kind
+    // of material. Neither name carries a word any rule below keys on
+    // (`session` is not a secret name), so without these a child that echoed
+    // its own request headers would put a live credential in the log file.
+    .replace(/(dsh-desktop-session=)[A-Za-z0-9_-]+/gu, '$1[redacted]')
+    .replace(/(dsh-auth-[A-Za-z0-9_-]*=)[^;"'\s]+/gu, '$1[redacted]')
     // A bearer token carries no key name at all, and is never a short word:
     // "bearer auth" must stay readable, so the token must be long enough to be
     // one (16+ chars, well under any real token). A JWT (three base64url

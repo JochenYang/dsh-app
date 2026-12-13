@@ -59,7 +59,8 @@
 #   profile manifest consistent. CLI failures surface as panel errors and
 #   never fail the boot.
 # - doc / sheet: REMOVED (2026-10). Word and Excel generation moved to the
-#   kernel's own Office skills (`office-docx` / `office-xlsx`), so `plugin-doc`
+#   kernel's own Office skill (`office-docx` / `office-xlsx` then; one `office`
+#   skill since the 0.2.3 line), so `plugin-doc`
 #   and `plugin-sheet` — and their `doc_*` / `sheet_*` tools — are gone. Two
 #   leftovers outlive them and are handled elsewhere: `plugin-ppt`'s mount
 #   retires the `dsh-word` / `dsh-sheet` skill directories they installed
@@ -273,24 +274,25 @@
 
 # The account provider's identity header. The base bundle's own row sets
 # `desktopPlatform` behind `ctx.get('profileContext')?.name === 'desktop'`
-# (`packages/bundle/base/cordis.patch.yml:115`), and on this line that guard is
-# TRUE: the desktop host launches the Web application with `profile: "desktop"`
-# (`dsh-desktop-host/lib/index.js:225`) while resolving OUR profile directory, so
-# the composed name is `desktop` and not the directory's `dsh-app`.
+# (`packages/bundle/base/cordis.patch.yml`, the `deepseek-account` row), and on
+# this line that guard is TRUE: the desktop host launches the Web application
+# with `profile: "desktop"` (`apps/desktop-host/src/index.ts`) while resolving
+# OUR profile directory, so the composed name is `desktop` and not the
+# directory's `dsh-app`.
 #
 # The row is kept anyway, unguarded: a host that resolves the profile name from
-# the directory (`basename(dir)`, `dsh-app-boot/lib/index.js:949`) would otherwise
-# leave `x-client-platform` unset and the platform would see an unidentified
-# client even though the window IS a desktop one
-# (`deepseek-account-platform/src/index.ts` builds that header from this flag).
+# the directory (`basename(dir)`, `dsh-app-boot`) would otherwise leave
+# `x-client-platform` unset and the platform would see an unidentified client
+# even though the window IS a desktop one (`deepseek-account-platform` builds
+# that header from this flag).
 #
 # Patch semantics replace the WHOLE config object, so the field set here is the
-# row's entire configuration. `null` on a platform the provider does not name is
-# its own "no identity" value, which is the honest answer for anything but
-# Windows and macOS.
+# row's entire configuration. The platform list is the provider's own (it added
+# `linux` on the 0.3.0 line), and `null` anywhere else is its own "no identity"
+# value.
 - id: deepseek-account
   config:
-    desktopPlatform: !!js "['darwin', 'win32'].includes(process.platform) ? process.platform : null"
+    desktopPlatform: !!js "['darwin', 'win32', 'linux'].includes(process.platform) ? process.platform : null"
 
 # Upstream's product-telemetry pair, switched OFF here on purpose.
 #
@@ -318,6 +320,24 @@
   disabled: true
 
 - id: product-analytics
+  disabled: true
+
+# Remote connection (QR pairing from a system browser), switched OFF here.
+#
+# The row arrived with the 0.2.3 line and registers a THIRD authentication
+# provider beside the shell's own credential: a paired browser gets a 30-day
+# cookie written into the credential store and an OWNER-permission peer, and
+# the host gains an anonymous pairing route plus a `POST /?login=qr`. Its
+# client half returns on the `dshDesktop` marker, so this app never shows the
+# settings row — the host-side routes would be mounted with nothing in the UI
+# to say so, which is exactly the shape a second, shell-bypassing session
+# needs. The listener is loopback-only, but the pairing happens in the
+# system browser, outside this window's fences.
+#
+# Disabled on purpose (the 0.3.0 pre-adaptation, decision D2). Re-enabling is
+# a product decision, not a fix: delete this row and the settings row still
+# will not appear here.
+- id: remote-connection
   disabled: true
 
 # The official brand row stays ENABLED (the default), and this note is why — so

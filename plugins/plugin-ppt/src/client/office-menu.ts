@@ -3,9 +3,9 @@
  *
  * The suite's format capsules under the composer card are a MODE switch: they
  * turn PPT or PDF on for the session. This module is the other entry point —
- * a one-shot request. Typing `/` offers four rows (documents, PDF,
- * presentations, spreadsheets) that each drop a skill reference into the draft,
- * so a request can name its format before the user has written a word.
+ * a one-shot request. Typing `/` offers three rows (Office documents, PDF,
+ * presentations) that each drop a skill reference into the draft, so a request
+ * can name its format before the user has written a word.
  *
  * Two decisions shape the data table:
  *
@@ -19,8 +19,15 @@
  * - Descriptions state what THIS product does, not what a generic Office
  *   toolchain does. `dsh-ppt` authors a PPTD project against bundled templates
  *   and exports an editable .pptx; `dsh-pdf` renders a structured project and
- *   converts existing Office files; the two kernel skills create, read and
- *   validate OOXML through the workspace's Python environment.
+ *   converts existing Office files; the kernel's `office` skill creates, reads
+ *   and edits Word, Excel and PowerPoint files.
+ *
+ * Why ONE kernel row: up to 0.2.2 the kernel shipped three format skills
+ * (`office-docx` / `office-pptx` / `office-xlsx`) and this table had a row for
+ * each of the two that were not this suite's. The 0.2.3 line merged them into a
+ * single `office` skill, so two rows would either name skills that no longer
+ * exist or repeat one skill under two labels — and the module's own constraint
+ * is that a candidate name is exactly one skill.
  *
  * This module is deliberately free of React and of every framework runtime:
  * the plugin's test harness bundles suites with esbuild for node, and a runtime
@@ -28,12 +35,12 @@
  * react, shiki, katex — into a tree where none of those peers are installed.
  * The two collaborators that need those runtimes therefore arrive as
  * parameters: the translate seat, the icon factory, and the candidate ranker
- * (`client.ts` passes the kernel's own `rankByName`, so this group sorts by the
- * same rule as every other group).
+ * (`client.ts` builds it on the kernel's `TextSearchIndex`, so this group
+ * matches and sorts by the same rule as every other group).
  *
  * No `lexicon` is declared. The kernel's own skill source already rolls every
- * installed skill name, these four included, so declaring them again would only
- * duplicate a decoration the line already owns.
+ * installed skill name, these three included, so declaring them again would
+ * only duplicate a decoration the line already owns.
  *
  * @module @dsh-app/plugin-ppt/client/office-menu
  */
@@ -51,8 +58,8 @@ export const OFFICE_MENU_SOURCE = 'dsh-office-menu'
  */
 export const OFFICE_MENU_ORDER = 1
 
-/** The four file-type glyphs a menu row can carry. */
-export type OfficeMenuIconKind = 'word' | 'pdf' | 'ppt' | 'excel'
+/** The file-type glyphs a menu row can carry. */
+export type OfficeMenuIconKind = 'word' | 'pdf' | 'ppt'
 
 /** One row of the group: the skill it invokes, its glyph, and its copy. */
 export interface OfficeMenuItem {
@@ -64,17 +71,17 @@ export interface OfficeMenuItem {
 }
 
 /**
- * The four rows, in menu order. `skill` values are the names the kernel and
- * this suite actually install — `office-docx` / `office-xlsx` ship with the
- * kernel's office skill bundle, `dsh-pdf` / `dsh-ppt` with this suite — so a
- * rename on either side has to reach this table or the row invokes nothing.
+ * The three rows, in menu order. `skill` values are the names the kernel and
+ * this suite actually install — `office` ships with the kernel's office skill,
+ * `dsh-pdf` / `dsh-ppt` with this suite — so a rename on either side has to
+ * reach this table or the row invokes nothing.
  */
 export const OFFICE_MENU_ITEMS: readonly OfficeMenuItem[] = [
   {
-    skill: 'office-docx',
+    skill: 'office',
     iconKind: 'word',
-    labelKey: 'menu.documents.label',
-    descriptionKey: 'menu.documents.description',
+    labelKey: 'menu.office.label',
+    descriptionKey: 'menu.office.description',
   },
   {
     skill: 'dsh-pdf',
@@ -87,12 +94,6 @@ export const OFFICE_MENU_ITEMS: readonly OfficeMenuItem[] = [
     iconKind: 'ppt',
     labelKey: 'menu.presentations.label',
     descriptionKey: 'menu.presentations.description',
-  },
-  {
-    skill: 'office-xlsx',
-    iconKind: 'excel',
-    labelKey: 'menu.spreadsheets.label',
-    descriptionKey: 'menu.spreadsheets.description',
   },
 ]
 
@@ -152,14 +153,15 @@ export interface OfficeMenuDeps {
   /** Glyph factory: a stable component per kind, sized by the menu renderer. */
   readonly iconFor: (kind: OfficeMenuIconKind) => ComponentType<{ size?: number }>
   /**
-   * Candidate ranker. The kernel's `rankByName` is passed in: reusing it is what
-   * keeps this group's fuzzy matching identical to every other group's, and
-   * passing it in is what keeps this module out of the primitives runtime.
+   * Candidate ranker. A function over the kernel's own `TextSearchIndex` is
+   * passed in: reusing that rule is what keeps this group's fuzzy matching
+   * identical to every other group's, and passing it in is what keeps this
+   * module out of the search runtime (which the client half bundles).
    */
-  readonly rank: <T extends { readonly name: string, readonly label?: string }>(
-    items: readonly T[],
+  readonly rank: (
+    items: readonly OfficeMenuCandidateLike[],
     query: string,
-  ) => readonly T[]
+  ) => readonly OfficeMenuCandidateLike[]
 }
 
 /** The chip payload one row inserts; `ref` is the skill name the codec answers. */
@@ -181,7 +183,7 @@ export function officeMenuChip(item: OfficeMenuItem, label: string): OfficeMenuI
  *
  * The candidate list is built per call from the current locale, so a language
  * switch is reflected on the next menu open without re-registering anything.
- * An empty query returns all four rows; any other query goes through the
+ * An empty query returns all three rows; any other query goes through the
  * injected ranker.
  */
 export function createOfficeMenuSource(deps: OfficeMenuDeps): OfficeMenuSourceLike {

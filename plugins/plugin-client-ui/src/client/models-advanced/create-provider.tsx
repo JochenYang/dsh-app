@@ -12,7 +12,7 @@
 
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { ProviderMark } from './provider-mark.tsx'
 import { templateDisplayName, templateLabel } from './templates/text.ts'
 import type { ProviderTemplate } from './templates/types.ts'

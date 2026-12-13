@@ -52,8 +52,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, Ref } from 'react'
-import { Button, Checkbox, IconWarningOutlineRegular, Modal, Switch, Toast, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, Checkbox, IconWarningOutlineRegular, Modal, Switch, Toast, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   ArchiveDeleteResult,
   ArchiveGroup,

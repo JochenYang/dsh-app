@@ -19,7 +19,7 @@
 
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   COMPAT_PRESETS, MODALITIES, REASONING_LEVELS,
   compatFieldsForApi, formatCapacity, parseCapacity, readReasoning, reasoningCompatFill,

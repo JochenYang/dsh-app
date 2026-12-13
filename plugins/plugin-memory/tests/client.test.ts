@@ -57,7 +57,7 @@ test('the confirmation composes the host primitives instead of redrawing them', 
   // elevation, close affordance, Escape, mask click, the Tab trap and the
   // return of focus all come with them.
   const dialog = source('../src/client/confirm-dialog.tsx')
-  assert.match(dialog, /import \{ Button, Modal \} from '@deepseek-ai\/dsh-client-ui-primitives'/)
+  assert.match(dialog, /import \{ Button, Modal \} from '@deepseek-ai\/dsh-client-ui-primitives\/client'/)
   assert.match(dialog, /<Modal\b/)
   assert.match(dialog, /<Button\b/)
   // No portal, no dialog role and no frame class of its own.
@@ -104,7 +104,11 @@ test('every kernel package the client imports at runtime is declared in dsh.clie
   for (const { file, text } of clientSources()) {
     for (const match of text.matchAll(runtime)) {
       seen += 1
-      if (!injected.has(match[1]!)) missing.push(`${file} -> ${match[1]}`)
+      // `inject` names PACKAGES; an import may name a subpath of one (the
+      // client packages are imported as `<package>/client` since the 0.2.3
+      // line made them dynamic plugin packages).
+      const pkg = match[1]!.split('/').slice(0, 2).join('/')
+      if (!injected.has(pkg)) missing.push(`${file} -> ${match[1]}`)
     }
   }
   assert.ok(seen > 0, 'no runtime kernel import found; this check would pass vacuously')

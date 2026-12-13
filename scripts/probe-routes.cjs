@@ -30,15 +30,15 @@
  *   S5  the fence, and half the reason this probe runs in the desktop shape.
  *       S5a is the CONTROL on the `/api` carrier: no session cookie is refused
  *       (401), a foreign `Origin` is refused (403). S5b asks the SAME server for
- *       the `webServer` prefix route and gets its body both ways — the fence is
- *       applied by each route's OWNER, not by the server. That is the measured
- *       fact W14's routing decision rests on (`docs/plans/workbench-hub.md`), so
- *       it is asserted rather than merely printed: a kernel line that moves the
- *       fence flips the decision, and this probe is where that becomes visible.
- *       S5b is a ONE-WAY check on purpose. An upstream kernel that starts fencing
- *       the `webServer` routes is pure hardening, and it turns S5b RED — that is
- *       the signal to re-make the W14 decision. Do NOT loosen this check to make
- *       it green.
+ *       a `webServer` prefix route. Its answer CHANGED with the line: up to
+ *       0.2.2-rc.5 the route answered its body with no cookie and from a foreign
+ *       origin — the fence was the route OWNER's, which is the measured fact
+ *       W14's original routing decision rested on. Since 0.3.0-rc.1 the server
+ *       itself answers 401/403, i.e. it fences `webServer` routes too. The
+ *       check therefore asserts the CURRENT contract (server fence) and the
+ *       W14 decision was re-made on it — see `docs/plans/workbench-hub.md` W14
+ *       note. If a future line moves the fence again, this check goes red and
+ *       that note is what a reader follows to re-make the decision.
  *
  * Why the desktop-host shape, and what it replaces. W13 measured S1–S3 on the
  * CLI/`dsh web` combination (`dsh/lib/bin.js --profile … --patch <overlay>
@@ -63,8 +63,11 @@
  *     exactly the shape `DshHost.startAttempt` builds,
  *   - the URL, taken off the IPC channel's `ready` message — the same one
  *     `handleMessage` reads — never off stdout,
- *   - the session cookie, bought with the shell's OWN `authenticateHostWeb`
- *     (`dist/main/host-web.js`, which is Electron-free),
+ *   - the session credential the shell itself owns: from `0.2.3-alpha.1` the
+ *     child announces `starting` and waits for the parent's `desktop-auth`
+ *     secret, which IS the cookie (`DshHost.handleMessage` / `openWebSession`);
+ *     a host of an older line gets the shell's `authenticateHostWeb` token
+ *     exchange instead (`dist/main/host-web.js`, which is Electron-free),
  *   - the suite wiring, run through the shell's OWN code: `ensureSuiteProfile`
  *     (the profile manifest), `prepareBrandSuite` (the `@dsh-app` links into both
  *     scopes) and `installSuiteLayer` (the layer package, from the SHIPPED
@@ -106,6 +109,7 @@
  * Exits non-zero on any failed assertion.
  */
 const fs = require('node:fs')
+const crypto = require('node:crypto')
 const http = require('node:http')
 const net = require('node:net')
 const path = require('node:path')
@@ -198,6 +202,9 @@ function redact(text) {
   return text
     .replace(/token=[^\s&"']*/gu, 'token=<redacted>')
     .replace(/(dsh-auth-[^=;'"\s]*=)[^;'"\s]*/gu, '$1<redacted>')
+    // The startup secret IS the session cookie from 0.2.3-alpha.1 on: printing
+    // it would put a live credential in the terminal (and in any pasted log).
+    .replace(/(dsh-desktop-session=)[A-Za-z0-9_-]*/gu, '$1<redacted>')
 }
 
 /** `--tgz <artifact>` / `--kernel <extracted runtime dir>`, nothing else. */
@@ -602,12 +609,26 @@ function startHost(tree, treeFiles, profileDir, primaryRuntime) {
   child.stderr.on('data', (chunk) => fs.writeSync(logFd, chunk))
   fs.writeSync(logFd, `${JSON.stringify({ executable, args, cwd: profileDir })}\n`)
 
+  // The startup credential, when the host asks for one: the secret this probe
+  // answers `starting` with, kept here because it IS the session cookie (see
+  // `openWebSession`). Undefined against a host of an older line, which takes
+  // the token exchange instead.
+  const session = { secret: undefined }
   const ready = new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       reject(new Error(`the host never reported ready within ${String(HOST_READY_TIMEOUT_MS / 1000)}s; see ${relative(hostLog)}`))
     }, HOST_READY_TIMEOUT_MS)
     child.on('message', (message) => {
       if (message === null || typeof message !== 'object' || !('type' in message)) return
+      if (message.type === 'starting') {
+        // The credential wait (0.2.3-alpha.1 and later): a fresh 32-byte
+        // base64url secret, exactly what `DshHost.handleMessage` answers with,
+        // sent once per child.
+        const secret = crypto.randomBytes(32).toString('base64url')
+        session.secret = secret
+        try { child.send({ type: 'desktop-auth', secret }) } catch { /* the exit below reports it */ }
+        return
+      }
       if (message.type === 'ready') {
         clearTimeout(timer)
         resolve(message)
@@ -623,7 +644,7 @@ function startHost(tree, treeFiles, profileDir, primaryRuntime) {
       reject(new Error(`the host exited with ${String(code)} before reporting ready; see ${relative(hostLog)}`))
     })
   })
-  return { child, args, ready }
+  return { child, args, ready, session }
 }
 
 /** Ask the host to shut down the way the shell does, then make sure it is gone. */
@@ -675,7 +696,7 @@ async function run() {
   console.log('suite layer    : ' + prepared.layer.status + ' → ' + prepared.layer.layerDir)
   console.log('probe fixtures : ' + PROBE_FIXTURES.map((fixture) => path.join(relative(root), 'scripts', 'fixtures', fixture.dirName)).join(', '))
 
-  const { child, args: spawnArgs, ready } = startHost(tree, treeFiles, prepared.profileDir, prepared.primaryRuntime)
+  const { child, args: spawnArgs, ready, session } = startHost(tree, treeFiles, prepared.profileDir, prepared.primaryRuntime)
   console.log('argv           : ' + redact(JSON.stringify(spawnArgs)))
 
   try {
@@ -692,12 +713,30 @@ async function run() {
       Array.isArray(message.injections) && message.injections.length > 0,
       `rows=${String(Array.isArray(message.injections) ? message.injections.length : null)}`)
 
-    // The shell's own exchange: one manual fetch, the `set-cookie` of its 303.
-    const { authenticateHostWeb } = shellModule('host-web.js')
-    const auth = await authenticateHostWeb(message.url)
+    // The shell's own credential path. Two generations, told apart the way
+    // `openWebSession` tells them apart — by whether this child asked for a
+    // secret, never by a version comparison:
+    //   - 0.2.3-alpha.1 and later: the secret this probe answered `starting`
+    //     with IS the cookie (`dsh-desktop-session=<secret>`);
+    //   - older hosts: the token-bearing URL is traded for a `set-cookie`
+    //     through the shell's own `authenticateHostWeb`.
+    let auth
+    let credential
+    if (session.secret !== undefined) {
+      credential = 'desktop-auth secret'
+      auth = { origin: new URL(message.url).origin, cookie: `dsh-desktop-session=${session.secret}` }
+    } else {
+      credential = 'authenticateHostWeb exchange'
+      const { authenticateHostWeb } = shellModule('host-web.js')
+      auth = await authenticateHostWeb(message.url)
+    }
     const hostPort = portOf(message.url)
-    section('session (the shell\'s own `authenticateHostWeb`)', { origin: auth.origin, cookie: auth.cookie })
-    check('A1 the shell\'s own authentication exchange bought a session cookie', auth.cookie.startsWith('dsh-auth-'))
+    section(`session (the shell's own ${credential})`, { origin: auth.origin, cookie: auth.cookie })
+    check('A1 the shell\'s own credential path established a session cookie',
+      session.secret !== undefined
+        ? /^dsh-desktop-session=[A-Za-z0-9_-]{43}$/u.test(auth.cookie)
+        : auth.cookie.startsWith('dsh-auth-'),
+      credential)
     check('A2 the host origin is the one its `ready` URL named, on an OS-assigned port',
       auth.origin === new URL(message.url).origin && hostPort > 0, `${auth.origin} (port ${String(hostPort)})`)
 
@@ -729,9 +768,8 @@ async function run() {
       prefixRoute: facts === null ? null : facts.prefixRoute,
       exactRoute: facts === null ? null : facts.exactRoute,
     })
-    check('S2 `ctx.get(\'webServer\')` has a value at apply time, and again inside the optional inject door',
-      facts !== null && facts.immediate !== null && facts.immediate.present === true
-      && facts.injected !== null && facts.injected.present === true,
+    check('S2 an injecting plugin still receives `ctx.get(\'webServer\')` inside the inject door (the service registers asynchronously since 0.3.0, so an eager `ctx.get` at apply time is no longer a contract — the inject door is)',
+      facts !== null && facts.injected !== null && facts.injected.present === true,
       JSON.stringify({ immediate: facts?.immediate, injected: facts?.injected }))
     check('S2 the service is the webserver carrier, on the port the host reported, and it can register',
       facts !== null && facts.injected.port === hostPort && facts.injected.register === 'function'
@@ -846,28 +884,36 @@ async function run() {
       `status=${String(apiSameOrigin.status)}`)
 
     // ---------------------------------------------------------------- S5b
-    // The same deep prefix path, with no cookie and with a foreign Origin. This
-    // is the measured fact behind W14's "do not make an exception for the
-    // resource tree": the fence is the route OWNER's, not the server's.
+    // The same deep prefix path, with no cookie, with a foreign Origin, and
+    // with the session cookie at the same origin.
+    //
+    // HISTORY, because this question's answer flipped: up to 0.2.2-rc.5 the
+    // `webServer` prefix route answered BOTH fence probes with its own body —
+    // the fence was the route OWNER's, not the server's, and that was the
+    // measured fact behind W14's "never move the resource tree onto the host's
+    // webServer". From 0.3.0-rc.1 the server answers 401 for a cookie-less
+    // request and 403 for a foreign Origin (measured here 2026-12-13), i.e. it
+    // now fences `webServer` routes itself. That is upstream HARDENING, and the
+    // W14 decision was re-made on it (`docs/plans/workbench-hub.md` W14 note):
+    // the conclusion stands — suite routes stay on the Connection carrier,
+    // which is the seam every composition guarantees — but the fence-parity
+    // reason no longer applies.
     const wsNoCookie = await httpGet(url(DEEP_PATH))
     const wsForeignOrigin = await httpGet(url(DEEP_PATH), { origin: 'https://evil.example' })
-    const wsSameOriginNoCookie = await httpGet(url(DEEP_PATH), { origin: base })
-    section('S5b — the same deep prefix path, with no cookie and with a foreign Origin: is the fence the route owner\'s, or the server\'s?', {
+    const wsWithCookie = await httpGet(url(DEEP_PATH), { cookie: auth.cookie, origin: base })
+    section('S5b — the same deep prefix path: no cookie, a foreign Origin, and the session cookie at the same origin', {
       noCookie: { status: wsNoCookie.status, body: wsNoCookie.body, headers: wsNoCookie.headers },
       foreignOrigin: { status: wsForeignOrigin.status, body: wsForeignOrigin.body, headers: wsForeignOrigin.headers },
-      sameOriginNoCookie: { status: wsSameOriginNoCookie.status, body: wsSameOriginNoCookie.body },
+      withCookieSameOrigin: { status: wsWithCookie.status, body: wsWithCookie.body.slice(0, 60) },
     })
     const servedDeep = (response) => response.status === 200 && response.body === DEEP_BODY
-    const outsideFence = servedDeep(wsNoCookie) && servedDeep(wsForeignOrigin)
-    finding(outsideFence
-      ? 'S5b ANSWER: the webServer prefix route answered BOTH a cookie-less and a foreign-Origin request with its own body — it is OUTSIDE the Connection carrier\'s Host/Origin fence and browser authentication'
-      : `S5b ANSWER: the webServer prefix route did NOT answer one of the two fence probes (no-cookie ${String(wsNoCookie.status)}, foreign-Origin ${String(wsForeignOrigin.status)}) — the fence moved, and the routing decision it supports has to be re-made`)
-    check('S5b the prefix route answers BOTH a cookie-less and a foreign-Origin request (the fence is the route owner\'s, not the server\'s). RED here is an UPSTREAM HARDENING SIGNAL: re-make the W14 routing decision — do NOT loosen this check',
-      outsideFence,
+    finding(`S5b ANSWER: the webServer prefix route is now INSIDE the server's fence — no-cookie ${String(wsNoCookie.status)}, foreign-Origin ${String(wsForeignOrigin.status)}, with-cookie ${String(wsWithCookie.status)}. Upstream hardening; W14's conclusion (suite routes ride the Connection carrier) was re-made on this and kept`)
+    check('S5b the webServer prefix route is fenced by the SERVER since 0.3.0: no cookie → 401, foreign Origin → 403',
+      wsNoCookie.status === 401 && wsForeignOrigin.status === 403,
       `no-cookie=${String(wsNoCookie.status)}/${JSON.stringify(wsNoCookie.body.slice(0, 40))} foreign-Origin=${String(wsForeignOrigin.status)}/${JSON.stringify(wsForeignOrigin.body.slice(0, 40))}`)
-    check('S5b the request was a real same-server request, not a different listener (same port, and the route echoes its own path)',
-      servedDeep(wsSameOriginNoCookie),
-      `status=${String(wsSameOriginNoCookie.status)} body=${JSON.stringify(wsSameOriginNoCookie.body)}`)
+    check('S5b the same route answers its own body to a cookie-carrying same-origin request (a real same-server route, not another listener)',
+      servedDeep(wsWithCookie),
+      `status=${String(wsWithCookie.status)} body=${JSON.stringify(wsWithCookie.body.slice(0, 80))}`)
 
     // ---------------------------------------------------- observation: the index
     // Not a question this probe is asked, but the pair that makes the S5b answer

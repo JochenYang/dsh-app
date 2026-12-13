@@ -22,8 +22,9 @@ import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import { Session } from '@deepseek-ai/dsh-session'
+import type { Session } from '@deepseek-ai/dsh-session-store'
 import { turnAt } from '../src/recorder.ts'
+import { createTestSession } from './session-fixture.ts'
 
 /** Let the recorder's un-awaited capture resolve. */
 const settle = async (): Promise<void> => {
@@ -31,8 +32,8 @@ const settle = async (): Promise<void> => {
 }
 
 /** A session with one open turn and one prompt, as a turn looks mid-flight. */
-function liveSession(): Session {
-  const session = Session.create('test-live')
+async function liveSession(): Promise<Session> {
+  const session = await createTestSession('test-live')
   session.append('turn/start', { turn: 1 })
   session.append('step/start', { turn: 1, step: 1 })
   session.append('user/message', {
@@ -62,7 +63,7 @@ test('turnAt does NOT reset on turn/end — it must match the projection', () =>
 })
 
 test('a write during a turn is recorded under the turn a recall asks for', async () => {
-  const session = liveSession()
+  const session = await liveSession()
   const dir = mkdtempSync(join(tmpdir(), 'rewind-live-'))
   const path = join(dir, 'a.ts')
   writeFileSync(path, 'ORIGINAL')

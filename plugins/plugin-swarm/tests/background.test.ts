@@ -81,7 +81,7 @@ function continuationCtx(children: Record<string, FakeChild>): FakeHarness {
       },
     },
     subagents: {
-      getProvider: () => ({ prepareContinuable: async () => ({}) }),
+      getProvider: () => ({ continuable: true as const }),
       startActivation: async (spec: { prompt: readonly { text: string }[], delivery?: string }) => {
         deliveries.push(spec.delivery)
         const text = spec.prompt[0].text
@@ -273,7 +273,7 @@ test('startSwarmBackground: a broken batch settles inside the same byte budget',
     on: () => { throw new Error('settlement watch unavailable') },
     agents: { get: () => undefined },
     subagents: {
-      getProvider: () => ({ prepareContinuable: async () => ({}) }),
+      getProvider: () => ({ continuable: true as const }),
       startActivation: async () => { throw new Error('unreachable') },
       sendMessage: async () => 'm',
       interrupt: () => {},

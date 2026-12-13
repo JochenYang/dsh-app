@@ -348,7 +348,7 @@ describe('workbench Creator row composition', () => {
     // `role="menuitem"` button, the hairline and the menu's own keyboard walk.
     // Replacing it with markup that imitates the result is the regression this
     // assertion exists for — it looks identical and loses the walk.
-    assert.match(row(), /import \{[^}]*\bMenuItemButton\b[^}]*\} from '@deepseek-ai\/dsh-client-ui-primitives'/s)
+    assert.match(row(), /import \{[^}]*\bMenuItemButton\b[^}]*\} from '@deepseek-ai\/dsh-client-ui-primitives\/client'/s)
     assert.match(rowBody(), /<MenuItemButton\n/u)
     assert.doesNotMatch(rowBody(), /<button[\s>]/u)
     assert.doesNotMatch(rowBody(), /role="menuitem"/u)
@@ -436,7 +436,7 @@ describe('workbench Creator row composition', () => {
     const stub = readFileSync(join(pluginRoot, 'scripts', 'stub-dsh-client-ui-primitives.mjs'), 'utf8')
     const imported = new Set<string>()
     for (const file of ['client/create-row.tsx', 'client/page.tsx', 'client.ts', 'client/icon.tsx']) {
-      for (const match of source(file).matchAll(/import \{([^}]*)\} from '@deepseek-ai\/dsh-client-ui-primitives'/gu)) {
+      for (const match of source(file).matchAll(/import \{([^}]*)\} from '@deepseek-ai\/dsh-client-ui-primitives\/client'/gu)) {
         for (const name of (match[1] ?? '').split(',')) {
           const trimmed = name.trim()
           if (trimmed !== '') imported.add(trimmed)

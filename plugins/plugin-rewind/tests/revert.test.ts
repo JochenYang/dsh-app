@@ -21,10 +21,11 @@ import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import { Session } from '@deepseek-ai/dsh-session'
+import type { Session } from '@deepseek-ai/dsh-session-store'
 import { apply, MAX_PREVIEW_SIDE_CHARS, type Config } from '../src/index.ts'
 import type { RewindParticipantRegistry } from '../src/participants.ts'
 import { readSnapshot } from '../src/trees.ts'
+import { createTestSession } from './session-fixture.ts'
 
 /** A workspace and a `$DSH_HOME`, both removed by the caller. */
 function scratch(): { work: string, home: string } {
@@ -116,15 +117,15 @@ function registryOf(provided: Map<string, unknown>): RewindParticipantRegistry {
   return registry as RewindParticipantRegistry
 }
 
-/** A session whose header carries the workspace root the snapshot uses. */
-function session(id: string, cwd: string): Session {
-  return Session.create(id, undefined, {
-    version: 4,
-    id,
-    createdAt: Date.now(),
-    isSeeded: false,
-    cwd,
-  })
+/**
+ * A session whose header carries the workspace root the snapshot uses.
+ *
+ * Built from writable Session data through the test fixture, because the
+ * 0.3.0 line constructs a Session that way (`Session.fromData`) and no longer
+ * offers a static `create`.
+ */
+function session(id: string, cwd: string): Promise<Session> {
+  return createTestSession(id, { createdAt: Date.now(), isSeeded: false, cwd })
 }
 
 /** Open a turn with a user prompt, the way a real log does. */
@@ -174,7 +175,7 @@ test('a file a shell command wrote is put back, byte for byte', async () => {
   writeFileSync(join(work, 'note.md'), 'ORIGINAL')
   process.env.DSH_HOME = home
   const { host, handler } = mount()
-  const target = session('probe-shell', work)
+  const target = await session('probe-shell', work)
 
   // Turn 1: a python script run through the shell. Nothing about these writes
   // passes through the plugin's waterfalls.
@@ -215,7 +216,7 @@ test('a range with no snapshot says so instead of reporting a clean success', as
   writeFileSync(join(work, 'note.md'), 'ORIGINAL')
   process.env.DSH_HOME = home
   const { handler } = mount()
-  const target = session('probe-nosnap', work)
+  const target = await session('probe-nosnap', work)
   openTurn(target, 1, 'run a script')
   toolCall(target, 1, 'pwsh')
   writeFileSync(join(work, 'note.md'), 'SHELL EDIT')
@@ -239,8 +240,8 @@ test('one session cannot restore another session\'s before-image', async () => {
   writeFileSync(join(work, 'a.txt'), 'v0')
   process.env.DSH_HOME = home
   const { host, handler } = mount()
-  const a = session('probe-a', work)
-  const b = session('probe-b', work)
+  const a = await session('probe-a', work)
+  const b = await session('probe-b', work)
 
   openTurn(a, 1, 'A1'); closeTurn(a, 1)
   openTurn(a, 2, 'A2')
@@ -269,7 +270,7 @@ test('the preview lists what the recall will do, and changes nothing', async () 
   writeFileSync(join(work, 'note.md'), 'ORIGINAL')
   process.env.DSH_HOME = home
   const { host, handler } = mount()
-  const target = session('probe-plan', work)
+  const target = await session('probe-plan', work)
   openTurn(target, 1, 'edit it')
   await toolGate(host, target, 'pwsh')
   toolCall(target, 1, 'pwsh')
@@ -321,7 +322,7 @@ test('a large file previews each side up to the cap and marks it truncated', asy
   writeFileSync(join(work, 'b.ts'), big)
   process.env.DSH_HOME = home
   const { host, handler } = mount()
-  const target = session('probe-plan-big', work)
+  const target = await session('probe-plan-big', work)
   openTurn(target, 1, 'rewrite both files')
   await toolGate(host, target, 'pwsh')
   toolCall(target, 1, 'pwsh')
@@ -362,7 +363,7 @@ test('a binary file is marked as not previewable instead of silently showing a p
   writeFileSync(join(work, 'sprite.png'), before)
   process.env.DSH_HOME = home
   const { host, handler } = mount()
-  const target = session('probe-plan-binary', work)
+  const target = await session('probe-plan-binary', work)
   openTurn(target, 1, 'regenerate the sprite sheet')
   await toolGate(host, target, 'pwsh')
   toolCall(target, 1, 'pwsh')
@@ -397,7 +398,7 @@ test('a file deleted in the range previews as empty -> old bytes, not as not-pre
   writeFileSync(join(work, 'gone.md'), 'ORIGINAL CONTENT')
   process.env.DSH_HOME = home
   const { host, handler } = mount()
-  const target = session('probe-plan-deleted', work)
+  const target = await session('probe-plan-deleted', work)
   openTurn(target, 1, 'delete it')
   await toolGate(host, target, 'pwsh')
   toolCall(target, 1, 'pwsh')
@@ -431,7 +432,7 @@ test('with the snapshot turned off, a shell range is reported rather than covere
   writeFileSync(join(work, 'note.md'), 'ORIGINAL')
   process.env.DSH_HOME = home
   const { host, handler } = mount(config({ snapshotWorkspace: false }))
-  const target = session('probe-off', work)
+  const target = await session('probe-off', work)
   openTurn(target, 1, 'run a script')
   await toolGate(host, target, 'pwsh')
   toolCall(target, 1, 'pwsh')
@@ -489,7 +490,7 @@ test('the file revert is the first participant, and its report is unchanged', as
     },
   })
 
-  const target = session('probe-participant', work)
+  const target = await session('probe-participant', work)
   await shellTurn(host, target, work)
   await settle()
 
@@ -537,7 +538,7 @@ test('a participant that throws does not fail the recall or the one after it', a
   })
   registry.register({ id: 'after', reconcileAfterRewind: () => { calls.push('after') } })
 
-  const target = session('probe-isolation', work)
+  const target = await session('probe-isolation', work)
   await shellTurn(host, target, work)
   await settle()
 
@@ -590,7 +591,7 @@ test('after /compact leaves no prompt, the answer names the boundary, not "nothi
   const { work, home } = scratch()
   process.env.DSH_HOME = home
   const { handler } = mount()
-  const target = session('probe-compacted-all', work)
+  const target = await session('probe-compacted-all', work)
   openTurn(target, 1, 'first request')
   closeTurn(target, 1)
   openTurn(target, 2, 'second request')
@@ -615,7 +616,7 @@ test('a prompt after the checkpoint lists with the boundary and refuses past it 
   const { work, home } = scratch()
   process.env.DSH_HOME = home
   const { handler } = mount()
-  const target = session('probe-compacted-tail', work)
+  const target = await session('probe-compacted-tail', work)
   openTurn(target, 1, 'old request')
   closeTurn(target, 1)
   compactPrefix(target, 0)
@@ -652,7 +653,7 @@ test('a conversation-only recall cuts the messages and leaves the files alone', 
   writeFileSync(join(work, 'app.ts'), 'export const v = 1\n')
   process.env.DSH_HOME = home
   const { host, handler } = mount()
-  const target = session('probe-chat-only', work)
+  const target = await session('probe-chat-only', work)
   openTurn(target, 1, 'rewrite the module')
   await toolGate(host, target, 'write')
   toolCall(target, 1, 'write')
@@ -681,7 +682,7 @@ test('a conversation-only recall keeps the before-image so a later recall can st
   writeFileSync(join(work, 'app.ts'), 'export const v = 1\n')
   process.env.DSH_HOME = home
   const { host, handler } = mount()
-  const target = session('probe-chat-keep', work)
+  const target = await session('probe-chat-keep', work)
   openTurn(target, 1, 'rewrite the module')
   await toolGate(host, target, 'write')
   toolCall(target, 1, 'write')
@@ -717,7 +718,7 @@ test('a conversation-only recall still reaches the other participants', async ()
     id: 'board',
     reconcileAfterRewind: (recall) => { seen.push(`board:${String(recall.plan.turn)}`) },
   })
-  const target = session('probe-chat-seam', work)
+  const target = await session('probe-chat-seam', work)
   openTurn(target, 1, 'hello')
   closeTurn(target, 1)
 
@@ -743,7 +744,7 @@ test('the snapshot is taken when the TURN opens, so a recall returns the tree as
   writeFileSync(join(work, 'note.md'), 'ORIGINAL')
   process.env.DSH_HOME = home
   const { host, handler } = mount()
-  const target = session('probe-boundary', work)
+  const target = await session('probe-boundary', work)
 
   openTurn(target, 1, 'look at this for me')
   // The boundary snapshot rides the event feed. A Session built in a test does
@@ -784,7 +785,7 @@ test('the messages-only PREVIEW answers the same ordinal as the ordinary one', a
   writeFileSync(join(work, 'note.md'), 'ORIGINAL')
   process.env.DSH_HOME = home
   const { handler } = mount()
-  const target = session('probe-plan-scope', work)
+  const target = await session('probe-plan-scope', work)
   openTurn(target, 1, 'a message worth recalling')
   closeTurn(target, 1)
   await settle()
@@ -810,7 +811,7 @@ test('a messages-only preview reports NO file effect, so the dialog cannot overs
   writeFileSync(join(work, 'note.md'), 'ORIGINAL')
   process.env.DSH_HOME = home
   const { host, handler } = mount()
-  const target = session('probe-plan-empty', work)
+  const target = await session('probe-plan-empty', work)
   openTurn(target, 1, 'change the file')
   await settle(150)
   await toolGate(host, target, 'write')
@@ -861,7 +862,7 @@ test('a partial turn-start snapshot is retried by the FIRST tool gate', async ()
   const { work, home } = partialWork()
   process.env.DSH_HOME = home
   const { host } = mount(config({ maxSnapshotFiles: 1 }))
-  const target = session('probe-gate-retry', work)
+  const target = await session('probe-gate-retry', work)
   // The gate derives its turn from the session LOG (`turnAt`), so the turn has to
   // exist there; the emit is what drives the boundary listener itself.
   openTurn(target, 1, 'first')
@@ -886,7 +887,7 @@ test('once a tool of the turn has run, a partial snapshot is never re-captured',
   const { work, home } = partialWork()
   process.env.DSH_HOME = home
   const { host } = mount(config({ maxSnapshotFiles: 1 }))
-  const target = session('probe-gate-once', work)
+  const target = await session('probe-gate-once', work)
   openTurn(target, 1, 'first')
   turnStart(host, target, 1)
   await settle()
@@ -931,7 +932,7 @@ test('a tool gate joins a capture already claimed instead of starting another', 
   }
   process.env.DSH_HOME = home
   const { host } = mount()
-  const target = session('probe-gate-join', work)
+  const target = await session('probe-gate-join', work)
   openTurn(target, 1, 'first')
 
   turnStart(host, target, 1)
@@ -980,7 +981,7 @@ test('a second tool gated while the first is still running never starts a walk',
   const { work, home } = partialWork()
   process.env.DSH_HOME = home
   const { host } = mount(config({ maxSnapshotFiles: 1 }))
-  const target = session('probe-gate-parallel', work)
+  const target = await session('probe-gate-parallel', work)
   openTurn(target, 1, 'first')
   let releaseTool!: () => void
   let toolStarted = false
@@ -1012,7 +1013,7 @@ test('a new turn is captured again', async () => {
   writeFileSync(join(work, 'a.ts'), 'v0')
   process.env.DSH_HOME = home
   const { host } = mount()
-  const target = session('probe-gate-turn', work)
+  const target = await session('probe-gate-turn', work)
   openTurn(target, 1, 'first')
   await toolGate(host, target, 'write')
   const turn1 = await readSnapshot(home, 'probe-gate-turn', 1)
@@ -1042,7 +1043,7 @@ test('a first attempt that throws is retried by the first tool gate', async () =
   const blocker = join(home, 'storages', 'dsh-app-plugin-rewind', 'trees')
   writeFileSync(blocker, 'not a directory')
   const { host, warnings } = mount()
-  const target = session('probe-gate-throw', work)
+  const target = await session('probe-gate-throw', work)
   openTurn(target, 1, 'first')
 
   turnStart(host, target, 1)

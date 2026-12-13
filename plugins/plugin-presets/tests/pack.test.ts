@@ -207,12 +207,21 @@ describe('unpack caps and hostile archives', () => {
       'manifest.json': strToU8(JSON.stringify({ formatVersion: 1, kind: 'dsh-preset', entry: 'demo' })),
       'preset/a.txt': strToU8('x'),
     }), 'preset/a.txt', 5 * 1024 * 1024)
+    // Which pass refuses it depends on the fflate in the declared range
+    // (`^0.8.2`). Up to 0.8.3 the census (every member declined, nothing
+    // inflated) lets the archive through and the bounded inflation returns
+    // the member's own verdict. 0.8.4 (2026-12) cross-checks the central
+    // directory during the census and throws `invalid zip data` itself, so
+    // the refusal is one pass EARLIER and archive-wide. Both are a
+    // `bad-package` refusal before any hostile byte inflates; neither may
+    // let the member through, and the member is NOT inflated in either case.
     assert.throws(
       () => unpackPresetZip(bytes),
       (error: unknown) => error instanceof PresetPackageError && error.code === 'bad-package'
-        && error.host.code === 'zip.sizeMismatch'
-        && error.host.params?.subject === 'subject.preset'
-        && error.host.params?.name === 'preset/a.txt',
+        && ((error.host.code === 'zip.sizeMismatch'
+          && error.host.params?.subject === 'subject.preset'
+          && error.host.params?.name === 'preset/a.txt')
+          || error.host.code === 'preset.notZip'),
     )
   })
 

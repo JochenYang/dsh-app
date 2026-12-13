@@ -34,7 +34,7 @@
  */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -115,6 +115,41 @@ test('the shared export helper is what both directions read', async () => {
   // empty set, because an empty set would read as "exports nothing".
   const missing = helper.exportsOf(join(ROOT, 'node_modules', '@deepseek-ai', 'does-not-exist'))
   assert.equal(missing, null, 'an unreadable package must answer null, not an empty set')
+})
+
+test('a subpath is its own entry, and a dynamic plugin package is read across the entries we name', async () => {
+  // Since the 0.2.3 line `dsh-client-ui-slots` / `-primitives` / `-dockkit` are
+  // dynamic plugin packages: the ROOT is a Host entry that exports only
+  // `apply`, and every name a browser half uses sits behind `<package>/client`.
+  // Reading the root for such an import (or resolving the whole specifier as a
+  // directory and answering "not installed") is how both directions of this
+  // check went blind on the day of the move — 27 runtime names unjudged, and a
+  // report saying the package exports one name nobody uses.
+  const helper = await import('../scripts/lib/kernel-exports.mjs')
+  assert.deepEqual(helper.splitKernelSpec('@deepseek-ai/dsh-llm'), { pkg: '@deepseek-ai/dsh-llm', subpath: null })
+  assert.deepEqual(helper.splitKernelSpec('@deepseek-ai/dsh-client-ui-primitives/client'),
+    { pkg: '@deepseek-ai/dsh-client-ui-primitives', subpath: 'client' })
+  assert.deepEqual(helper.splitKernelSpec('@deepseek-ai/dsh-llm/types/session'),
+    { pkg: '@deepseek-ai/dsh-llm', subpath: 'types/session' })
+
+  // The package lives only inside plugin-local trees (never at the root).
+  const carrier = readdirSync(join(ROOT, 'plugins'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && entry.name.startsWith('plugin-'))
+    .map((entry) => join(ROOT, 'plugins', entry.name, 'node_modules', '@deepseek-ai', 'dsh-client-ui-primitives'))
+    .find((dir) => existsSync(join(dir, 'lib', 'client.js')))
+  assert.ok(carrier !== undefined, 'no plugin tree carries dsh-client-ui-primitives; install the suite first')
+
+  const root = helper.exportsOf(carrier)
+  assert.ok(root.has('apply'), 'the root is the Host entry')
+  assert.equal(root.has('Tooltip'), false, 'the browser names are not behind the root')
+
+  const client = helper.exportsOf(carrier, 'client')
+  assert.ok(client.has('Tooltip') && client.has('Modal') && client.has('Button'),
+    `the /client entry must list the primitives (read: ${client === null ? 'null' : String(client.size)} names)`)
+
+  const across = helper.exportsAcross(carrier, ['client'])
+  assert.ok(across.has('apply') && across.has('Tooltip'), 'the union covers both entries')
+  assert.equal(helper.exportsOf(carrier, 'not-an-entry'), null, 'a subpath the package does not export is "cannot judge", not an empty set')
 })
 
 test('the CLI partitions its own output', () => {

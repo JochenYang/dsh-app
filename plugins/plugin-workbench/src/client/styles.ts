@@ -139,12 +139,21 @@ const cssText = `
    generates no box, so a frame property set on it is dropped — measured on this
    line: the anchor carried the border and a 0x0 box while the card beside it
    carried none of it. The frame therefore lands on the anchor's children, keyed
-   on the data-slot attribute the renderer puts there: that attribute is the
-   renderer's own anchor marker (SlotOutlet), NOT a documented contract, and this
-   is the only place in the repository that reads it, so a kernel line that
-   renames it silently drops the frame. An entry that renders several roots is
-   drawn as several boxes — the seat's owner props say one root per card. */
-.dshWorkbench-grid > [data-slot] > *:not(.dshWorkbench-empty) {
+   on the renderer's own anchor markers (data-slot, and since 0.3.0
+   data-slot-item), NOT on a documented contract: these are the only places in
+   the repository that read them, so a kernel line that renames them silently
+   drops the frame.
+   TWO ARMS, because a LIST slot gained a per-row anchor on the 0.3.0 line:
+   outlet anchor > row anchor > card, both anchors display:contents. Measured
+   on 0.3.0-rc.1 (probe-workbench A3b): the frame landed on the row anchor and
+   was discarded, so every card rendered with no border, padding or surface.
+   The first arm keeps the 0.2.x shape (outlet anchor > card) working, which
+   is what a rolled-back kernel boots; the :not([data-slot-item]) keeps it
+   from framing a row anchor on the new shape.
+   An entry that renders several roots is drawn as several boxes — the seat's
+   owner props say one root per card. */
+.dshWorkbench-grid > [data-slot] > *:not(.dshWorkbench-empty):not([data-slot-item]),
+.dshWorkbench-grid > [data-slot] > [data-slot-item] > *:not(.dshWorkbench-empty) {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -163,7 +172,8 @@ const cssText = `
    title and figures, so the border is the pressable cue rather than the only
    identifier. The lift is a transform, the one motion property the motion rules
    allow here. */
-.dshWorkbench-grid > [data-slot] > *:not(.dshWorkbench-empty):hover {
+.dshWorkbench-grid > [data-slot] > *:not(.dshWorkbench-empty):not([data-slot-item]):hover,
+.dshWorkbench-grid > [data-slot] > [data-slot-item] > *:not(.dshWorkbench-empty):hover {
   border-color: color-mix(in srgb, var(--dsw-alias-label-primary) 26%, transparent);
   box-shadow: var(--dsw-shadow-lv2);
   transform: translateY(-1px);
@@ -208,8 +218,10 @@ const cssText = `
   text-align: center;
 }
 @media (prefers-reduced-motion: reduce) {
-  .dshWorkbench-grid > [data-slot] > *:not(.dshWorkbench-empty),
-  .dshWorkbench-grid > [data-slot] > *:not(.dshWorkbench-empty):hover {
+  .dshWorkbench-grid > [data-slot] > *:not(.dshWorkbench-empty):not([data-slot-item]),
+  .dshWorkbench-grid > [data-slot] > *:not(.dshWorkbench-empty):not([data-slot-item]):hover,
+  .dshWorkbench-grid > [data-slot] > [data-slot-item] > *:not(.dshWorkbench-empty),
+  .dshWorkbench-grid > [data-slot] > [data-slot-item] > *:not(.dshWorkbench-empty):hover {
     transition: none;
     transform: none;
   }

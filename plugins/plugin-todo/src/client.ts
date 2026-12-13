@@ -21,7 +21,7 @@ import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: pulls the locale runtime's Context merge (ctx.locale).
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import { TodoCard, VIEW_ID } from './client/card.tsx'
 import type { WorkbenchCardOwnerProps } from './client/card.tsx'
 import { refreshBoard } from './client/board.ts'
@@ -34,7 +34,7 @@ import { TodoView } from './client/view.tsx'
 
 // The locale namespace table lives in ui-slots: this merge is what makes
 // `ctx.locale.register` key-checked against both dictionaries.
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Todo board copy, in this plugin's namespace. */
     [TODO_NS]: TodoKey

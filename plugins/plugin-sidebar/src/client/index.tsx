@@ -23,7 +23,7 @@ import { registerDockViews } from './views.tsx'
 // `ctx.locale.register`/`bind` key-checked — a key missing from (or extra in)
 // either dictionary of the pair fails this package's typecheck, and the same
 // union constrains the Git tab's `t` seat below.
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Copy of the Git view tab: status list, diff, graph, sync actions. */
     [SIDEBAR_NS]: SidebarKey

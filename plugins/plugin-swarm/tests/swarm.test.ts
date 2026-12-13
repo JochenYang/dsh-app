@@ -433,7 +433,7 @@ function mockContinuableCtx(children: Record<string, MockChild>): ContinuableHar
       },
     },
     subagents: {
-      getProvider: () => ({ prepareContinuable: async () => ({}) }),
+      getProvider: () => ({ continuable: true as const }),
       startActivation: async (spec: { prompt: readonly { text: string }[] }) => {
         const text = spec.prompt[0].text
         const key = Object.keys(children).find(k => text.includes(k))

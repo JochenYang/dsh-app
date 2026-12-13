@@ -36,17 +36,20 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 
 /**
  * Entries that belong to no package scope but are still required to boot: the
- * manifest, the app's package.json (it carries `type: module`, which module
- * resolution depends on) and the Office payload the desktop host reads beside
- * the kernel tree — `<kernelDir>/runtime/office-skills`, staged there by
- * scripts/build-runtime.mjs because the skill throws at boot without it.
+ * manifest and the app's package.json (it carries `type: module`, which module
+ * resolution depends on).
  *
- * The payload rides the meta layer because no other layer reaches it (each of
+ * They ride the meta layer because no other layer reaches them (each of
  * node/vendor/dsh/suite is scoped to one directory tree) and because meta is
- * content-addressed: a changed payload renames the layer and the client
+ * content-addressed: a changed manifest renames the layer and the client
  * re-fetches it, while an unchanged one keeps the name it already has.
+ *
+ * (Until the 0.3.0 line this list also carried `runtime/runtime`, the staged
+ * Office skills. Nothing read that copy since 0.2.2-rc.2, and the build stopped
+ * writing it when the kernel merged its four skills into one; the entry went
+ * with it, because a listed entry that is not in the tree fails the split.)
  */
-const META_ENTRIES = ['runtime/manifest.json', 'runtime/app/package.json', 'runtime/runtime']
+const META_ENTRIES = ['runtime/manifest.json', 'runtime/app/package.json']
 
 /** Layer definitions: what goes in, and where it unpacks inside the runtime. */
 const LAYER_SPECS = [
@@ -62,7 +65,7 @@ const LAYER_SPECS = [
   { kind: 'suite', entries: ['runtime/app/node_modules/@dsh-app'] },
   // Everything the other four layers do not reach, see META_ENTRIES. Without
   // this layer the emitted set cannot reproduce the tree on its own: the
-  // manifest would be missing and so would the office skills.
+  // manifest would be missing.
   { kind: 'meta', entries: META_ENTRIES },
 ]
 

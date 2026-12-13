@@ -14,7 +14,7 @@ import type { ModelDraft } from './fields.ts'
 import type { AdvancedModelsRemote } from './store.ts'
 import { message, messageText } from './messages.ts'
 import type { PageMessage, Translate } from './messages.ts'
-import { Button, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** Draft target used by the built-in dsh discovery endpoint. */
 export interface ProviderDiscoveryTarget {

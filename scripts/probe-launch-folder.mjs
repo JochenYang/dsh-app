@@ -225,11 +225,16 @@ await (async () => {
     check('the kernel ships the workspace UI plugin', workspaceUi !== undefined, modules)
     check('the kernel ships the workspace controller', controller !== undefined, modules)
     if (workspaceUi !== undefined && controller !== undefined) {
-      // These three strings are the entire contract between the handler and
-      // the kernel: a rename upstream breaks the seam silently.
-      check('ui-workspace still provides ctx.uiWorkspace', workspaceUi.includes('super(ctx, "uiWorkspace"'))
+      // These strings are the entire contract between the handler and the
+      // kernel: a rename upstream breaks the seam silently. The service name
+      // is matched in ANY quote style: the bundle writes it as a template
+      // literal today (`super(ctx, `workspaces`)`) and wrote it in double
+      // quotes before, and a check pinned to one style reported two healthy
+      // services as gone on every kernel from 0.2.2-rc.2 on.
+      const provides = (name) => new RegExp(`super\\(ctx,\\s*["'\`]${name}["'\`]`, 'u')
+      check('ui-workspace still provides ctx.uiWorkspace', provides('uiWorkspace').test(workspaceUi))
       check('it still exposes openWorkspace', workspaceUi.includes('openWorkspace('))
-      check('the controller still provides ctx.workspaces', controller.includes('super(ctx, "workspaces"'))
+      check('the controller still provides ctx.workspaces', provides('workspaces').test(controller))
       check('its create() is still there', controller.includes('create(input)'))
       check('and the created view still carries workspaceId', controller.includes('workspaceId'))
     }

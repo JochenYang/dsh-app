@@ -137,7 +137,7 @@ it the suite is 588/588. To reproduce CI locally, run it into a directory and se
 
 | Probe | Re-run when | What only it can see |
 |---|---|---|
-| `probe-office-menu.cjs` | after touching `plugin-ppt`'s `office-menu.ts`, its icons, the `menu.*` keys, or the client entry's registration | the four rows rendering, ordered, clicking to ONE chip |
+| `probe-office-menu.cjs` | after touching `plugin-ppt`'s `office-menu.ts`, its icons, the `menu.*` keys, or the client entry's registration | the three rows rendering, ordered, clicking to ONE chip |
 | `probe-swarm-team-prompt.mjs` | after touching `plugin-swarm`'s prompt sections | whether both delegation sections survive assembly, contiguous and ordered |
 | `probe-team-section-mount.mjs` | after touching the Team section's mount | the optional `agentTeams` mount in BOTH composition orders |
 | `probe-chrome-surfaces.cjs` / `probe-in-frame-dialog.cjs` / `probe-overlay-modal.cjs` / `probe-update-card.cjs` / `probe-mirror.mjs` | after touching the surface each names | that surface |
@@ -191,10 +191,10 @@ plugin without fixing the session-switch precondition first.
 
 **`probe-office-menu.cjs`** (`node_modules/.bin/electron`) boots a real runtime
 artifact with `plugin-ppt` linked from the WORKING TREE, types `/` into a real
-composer and asserts what a static check cannot see: four rows rendering with a
-glyph, their name and their description; the four rows contiguous and between the
+composer and asserts what a static check cannot see: three rows rendering with a
+glyph, their name and their description; the three rows contiguous and between the
 kernel's 指令 and 技能 groups; a click landing ONE chip node whose token is
-`/office-docx` (so one Backspace removes it); the same token typed by hand still
+`/office` (so one Backspace removes it); the same token typed by hand still
 readable in the conversation; the mode capsule still toggling; and no error,
 crashed slot entry or failure line anywhere in the run.
 

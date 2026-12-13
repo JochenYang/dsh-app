@@ -60,7 +60,7 @@
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // Type-only: pulls the slots service face (ctx.slots) into this unit.
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the locale runtime's Context merge (ctx.locale).
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Type-only: pulls the ctx.commandUi merge and the popup/command-row prop types.
@@ -95,7 +95,7 @@ import { REWIND_COMMAND, REWIND_PROJECTION_KEY } from './wire.ts'
 // CRLF and LF), so plugin-client-ui/tests/settings-merge.test.ts compares them
 // modulo line endings and fails if one drifts.
 // BEGIN maintenance-tab-slot
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     'settings.dsh-app-maintenance.tab': {
       kind: 'list'
@@ -115,7 +115,7 @@ interface MaintenanceTabOwnerProps {
 // `ctx.locale.register`/`bind` key-checked — a key missing from (or extra in)
 // either dictionary of the pair fails this package's typecheck, and the same
 // union constrains the picker's `t` seat.
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Recall button and picker copy, plus the coded host answers. */
     [REWIND_NS]: RewindKey

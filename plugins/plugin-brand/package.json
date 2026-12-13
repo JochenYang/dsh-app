@@ -1,7 +1,7 @@
 {
   "name": "@dsh-app/plugin-brand",
   "description": "DSH APP brand host plugin: host routes under /api/plugins/dsh-app/plugin-brand on the Connection exact-Fetch transport that perform the desktop actions (open-in-folder and pick-directory through the kernel's own native seams; notify, save-text-as, open-logs and the office-payload state/download/cancel actions by the shell, whose action route the client calls directly), expose the shell's log tail and the diagnostics facts for the diagnostics page, and report action availability. The brand settings namespace and the app-info service are still TODOs (see src/index.ts).",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "icon": "./icon.svg",
   "type": "module",
   "main": "lib/index.js",
@@ -30,14 +30,14 @@
     "test": "node scripts/test.mjs"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.1.0",
-    "@deepseek-ai/dsh-client-connection": "^0.2.2-rc.5",
-    "@deepseek-ai/dsh-settings": "^0.2.2-rc.5"
+    "@deepseek-ai/cordis": "^4.2.0",
+    "@deepseek-ai/dsh-client-connection": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-settings": "^0.3.0-rc.1"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
-    "@deepseek-ai/dsh-client-connection": "^0.2.2-rc.5",
-    "@deepseek-ai/dsh-settings": "^0.2.2-rc.5",
+    "@deepseek-ai/cordis": "4.2.0",
+    "@deepseek-ai/dsh-client-connection": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-settings": "^0.3.0-rc.1",
     "esbuild": "^0.28.2",
     "typescript": "^5.7.2"
   },

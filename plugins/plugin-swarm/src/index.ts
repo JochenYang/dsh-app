@@ -1058,7 +1058,10 @@ export function apply(ctx: Context, baseConfig: Config): void {
         // the whole call and reports a confusing half-outcome.
         const provider = ctx.subagents.getProvider(live.provider)
         if (args.resume_entries !== undefined && args.resume_entries.length > 0) {
-          if (provider?.prepareContinuable === undefined) {
+          // The capability is a declared flag since the 0.2.3 line (the manager
+          // creates the children itself); it used to be the presence of a
+          // `prepareContinuable` method.
+          if (provider?.continuable !== true) {
             throw new Error(`swarm: resume_entries need a provider with continuable children, but provider "${live.provider}" does not support them — restart the failed work as fresh items instead`)
           }
         }

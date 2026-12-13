@@ -18,7 +18,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Translate } from './messages.ts'
 import { marketApi } from './api.ts'
 import type { SkillDetailEntry, SkillEntry } from './api.ts'

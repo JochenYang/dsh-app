@@ -16,7 +16,7 @@
  * @module @dsh-app/plugin-mcp/client/api
  */
 
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { McpValidationError, type HostText } from '../wire.ts'
 import { NS, type McpKey } from './locales.ts'
 

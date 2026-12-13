@@ -17,7 +17,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { NOTE_HOLD_MS, noteAnchor, type RecallNote } from './recall-note.ts'
 
 /** The note currently on screen, with the sequence that makes it re-mount. */

@@ -13,7 +13,7 @@
  * @module @dsh-app/plugin-hooks/client/messages
  */
 
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { HostText } from '../wire.ts'
 import type { HooksKey } from './locales.ts'
 import { NS } from './locales.ts'

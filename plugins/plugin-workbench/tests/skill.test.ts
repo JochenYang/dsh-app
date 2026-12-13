@@ -248,10 +248,13 @@ describe('workbench seat-contract skill body', () => {
     // who owns packaging and mounting, and where a plugin's data lives.
     assert.match(body, /\bcordis-plugin-development\b/u)
     assert.match(body, /\$DSH_HOME\/storages\//u)
-    // The tools a session legitimately starts with are still named — the rule is
-    // about paths, not about identifiers.
-    assert.match(body, /cordis_inspect_list/u)
-    assert.match(body, /cordis_inspect_query/u)
+    // The tool a session legitimately starts with is still named — the rule is
+    // about paths, not about identifiers. ONE tool since the 0.2.3 line, with
+    // the arguments the guide gives: a bare call lists the catalog, and a
+    // `query` selects one provider method.
+    assert.match(body, /cordis_inspect\(\{ query: \{ platform, provider, method, input \} \}\)/u)
+    assert.doesNotMatch(body, /cordis_inspect_(?:list|query)/u,
+      'the two-tool names were removed upstream; naming them sends a session after tools that do not exist')
   })
 
   it('opens with the frontmatter the discovery path requires', () => {

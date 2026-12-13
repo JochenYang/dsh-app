@@ -12,7 +12,7 @@
  * @module @dsh-app/plugin-client-ui/client/models-advanced/messages
  */
 
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { NS } from '../namespace.ts'
 import type { AdvancedModelsKey } from './locales.ts'
 

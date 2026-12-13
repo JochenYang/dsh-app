@@ -1091,6 +1091,17 @@ export const CSS = `
   padding: 0 24px 12px;
   overflow: visible !important;
 }
+/*
+ * The gap the kernel puts between a modal header and its body (its
+ * ".header + .body" rule, specificity 0,2,0). The rule above is also 0,2,0,
+ * and since the 0.2.3 line the kernel's module CSS is appended AFTER plugin
+ * stylesheets, so a tie now resolves to the kernel — the day panel got its
+ * 8px back. This panel spaces its header itself (the padding above), so the
+ * body rule is restated one class higher, where order no longer decides.
+ */
+.dshTodo-dayPanelModal [class*="header"] + [class*="body"] {
+  margin-top: 0;
+}
 .dshTodo-dayPanelModal .dshTodo-add .dshTodo-reminderPickerWrapper {
   position: static;
 }

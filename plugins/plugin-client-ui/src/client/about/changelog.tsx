@@ -17,7 +17,7 @@
 
 import { useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { AboutSectionProps } from './section.ts'
 
 /** One release exactly as the generated file carries it. */

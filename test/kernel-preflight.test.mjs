@@ -42,6 +42,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import * as kernelLine from '../scripts/kernel-line.mjs'
 import { followedSpec } from '../scripts/kernel-line.mjs'
 import { Findings, checkEngines, checkLine, checkPeers, compareVersions, installedTarget, ourImports, ourOverlayRows } from '../scripts/kernel-preflight.mjs'
 import { scratchDir } from './scratch.mjs'
@@ -136,20 +137,59 @@ test('a package the target no longer ships is a blocker naming the package', () 
   assert.equal(finding.severity, 'blocker')
 })
 
-test('the skill-name mirrors are compared against the target list', () => {
-  const upstream = ['office', 'office-docx', 'office-pptx', 'office-xlsx', 'office-render', 'office-recalculate', 'office-export-pdf']
+test('a kernel office skill the `/` menu names but the target does not ship is a blocker', () => {
+  // The menu table is this repository's only remaining NAME for a kernel office
+  // skill (the build no longer stages the skills and the shell dropped its
+  // list). A line that ships only the three old format skills would leave the
+  // `office` row invoking nothing — silently, because the chip still inserts.
+  const skillSource = (names) => `export const SKILL_NAMES = [\n${names.map((name) => `  '${name}',`).join('\n')}\n]\n`
   const dir = checkout({
     'packages/skill/dsh-skill-office/package.json': manifest('@deepseek-ai/dsh-skill-office'),
-    'packages/skill/dsh-skill-office/src/index.ts': `export const SKILL_NAMES = [\n${upstream.map((name) => `  '${name}',`).join('\n')}\n]\n`,
+    'packages/skill/dsh-skill-office/src/index.ts': skillSource(['office-docx', 'office-pptx', 'office-xlsx']),
     'packages/tooling/dsh-tools/package.json': manifest('@deepseek-ai/dsh-tools'),
     'packages/tooling/dsh-tools/src/index.ts': 'export const nothingWeUse = 1\n',
   })
   const { report } = run(['--dir', dir])
   const finding = report.findings.find((item) => item.check === 'skill-office' && item.severity === 'blocker')
-  assert.ok(finding, 'the skill list drift must be reported')
-  // Our mirror has the four names the line kept; the three it dropped are the
-  // difference that broke the build and the boot at different moments.
-  assert.match(finding.detail, /office-render/u)
+  assert.ok(finding, 'the menu naming a skill the line dropped must be reported')
+  assert.match(finding.detail, /named here but not shipped: office/u)
+
+  // The menu lists a SUBSET, not a mirror: a kernel skill it does not offer is
+  // a product choice, so a line that ships the skill the menu names is clean
+  // however many others it carries.
+  const shipsIt = checkout({
+    'packages/skill/dsh-skill-office/package.json': manifest('@deepseek-ai/dsh-skill-office'),
+    'packages/skill/dsh-skill-office/src/index.ts': skillSource(['office', 'office-pro']),
+    'packages/tooling/dsh-tools/package.json': manifest('@deepseek-ai/dsh-tools'),
+    'packages/tooling/dsh-tools/src/index.ts': 'export const nothingWeUse = 1\n',
+  })
+  const clean = run(['--dir', shipsIt]).report.findings.find((item) => item.check === 'skill-office')
+  assert.equal(clean.severity, 'note')
+})
+
+test('a LibreOffice kit pin that disagrees with the target office provider is a blocker', () => {
+  // `DESKTOP_OFFICE_KIT_VERSION` is one hand-kept number the assembly FORCES
+  // onto the tree. Upstream moved it 0.2.3 → 0.2.4 → 0.2.5 across the 0.2.3/0.3.0
+  // alphas and nothing here noticed: the provider resolves the kit at first
+  // use, so neither the type gate nor a boot says anything.
+  const { DESKTOP_OFFICE_KIT_VERSION } = kernelLine
+  const other = DESKTOP_OFFICE_KIT_VERSION === '0.0.1' ? '0.0.2' : '0.0.1'
+  const line = (kit) => checkout({
+    'packages/document/office-kit/package.json': JSON.stringify({
+      name: '@deepseek-ai/dsh-office-kit',
+      version: followedSpec().replace(/^[\^~]/u, ''),
+      type: 'module',
+      dependencies: { '@deepseek-ai/libreoffice-kit': kit },
+    }, null, 2),
+    'packages/tooling/dsh-tools/package.json': manifest('@deepseek-ai/dsh-tools'),
+    'packages/tooling/dsh-tools/src/index.ts': 'export const nothingWeUse = 1\n',
+  })
+  const drifted = run(['--dir', line(other)]).report.findings.find((item) => item.check === 'office-kit')
+  assert.equal(drifted.severity, 'blocker', 'a pin the provider was not built against must be reported')
+  assert.match(drifted.detail, new RegExp(`DESKTOP_OFFICE_KIT_VERSION is ${DESKTOP_OFFICE_KIT_VERSION.replaceAll('.', '\\.')}`, 'u'))
+
+  const agreed = run(['--dir', line(DESKTOP_OFFICE_KIT_VERSION)]).report.findings.find((item) => item.check === 'office-kit')
+  assert.equal(agreed.severity, 'note')
 })
 
 test('an overlay row the target dropped is a blocker, a colliding insert id too', () => {
@@ -313,8 +353,29 @@ test('one line: a copy BELOW the followed line blocks, a copy ABOVE it is a bump
     return findings.items
   }
   const floor = followedSpec().replace(/^[\^~]/u, '')
-  const older = '0.2.2-rc.1'
-  const newer = '0.2.2-rc.99'
+  // The two copies are derived from the FOLLOWED line, never spelled out: the
+  // pair this test used to hard-code (0.2.2-rc.1 / 0.2.2-rc.99) silently became
+  // "both below the line" the day the line moved to 0.3.0, which turned the
+  // "ahead is only a bump" half into a false failure.
+  //
+  // A prerelease line steps its own counter (`-rc.1` → `-rc.0` / `-rc.99`). A
+  // STABLE `X.Y.0` line cannot step the patch down (0 → 0 is itself), so it
+  // overflows into the previous minor (`0.3.0` → `0.2.99`); a `X.Y.Z` with Z>0
+  // steps the patch.
+  const prerelease = /^(\d+\.\d+\.\d+)-(rc|alpha|beta)\.(\d+)$/u.exec(floor)
+  const stable = /^(\d+)\.(\d+)\.(\d+)$/u.exec(floor)
+  let older
+  let newer
+  if (prerelease !== null) {
+    older = `${prerelease[1]}-${prerelease[2]}.${String(Math.max(0, Number.parseInt(prerelease[3], 10) - 1))}`
+    newer = `${prerelease[1]}-${prerelease[2]}.${String(Number.parseInt(prerelease[3], 10) + 98)}`
+  } else if (stable !== null) {
+    const [major, minor, patch] = [Number(stable[1]), Number(stable[2]), Number(stable[3])]
+    older = patch > 0 ? `${String(major)}.${String(minor)}.${String(patch - 1)}` : `${String(major)}.${String(Math.max(0, minor - 1))}.99`
+    newer = `${String(major)}.${String(minor)}.${String(patch + 1)}`
+  } else {
+    throw new Error(`cannot derive two neighbouring versions from the followed line ${floor}`)
+  }
 
   const stale = report(installed(older, floor))
   const staleFinding = stale.find((item) => item.check === 'line' && item.severity === 'blocker' && item.subject.startsWith('@deepseek-ai/dsh-tools'))

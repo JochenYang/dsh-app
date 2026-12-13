@@ -17,7 +17,7 @@
  */
 
 import type { ReactNode } from 'react'
-import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DayGroup, DayIndex } from './daydata.ts'
 import { dayView, statOf, totalsOf } from './daydata.ts'
 import { TaskChips } from './dayrows.tsx'

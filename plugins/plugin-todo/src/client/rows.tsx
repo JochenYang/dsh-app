@@ -25,7 +25,7 @@ import {
   IconCloseOutlineRegular,
   IconEditOutlineRegular,
   Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { formatTime, ReminderPicker } from './reminder.tsx'
 import { StepsPanel, type StepWrite } from './steps.tsx'
 import type { Translate } from './translate.ts'

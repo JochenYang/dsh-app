@@ -14,7 +14,7 @@
 
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { ModelEntryEditor } from './entry-editor.tsx'
 import type { ModelDraft } from './fields.ts'
 import { message, messageText } from './messages.ts'

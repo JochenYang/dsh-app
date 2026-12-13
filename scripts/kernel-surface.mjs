@@ -36,7 +36,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { exportsOf, installedKernelPackages, pluginDirs } from './lib/kernel-exports.mjs'
+import { exportsAcross, installedKernelPackages, pluginDirs, splitKernelSpec } from './lib/kernel-exports.mjs'
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 
@@ -87,6 +87,19 @@ function collectUsage(repoRoot) {
   const typeOnly = new Map()
   const augment = new Map()
   const namedByPackage = new Map()
+  // Which ENTRIES of a package the sources name. A dynamic plugin package's
+  // root exports only `apply`; every name a browser half uses sits behind its
+  // `/client` entry, so a package's surface has to be read across the entries
+  // its importers actually name.
+  const subpathsByPackage = new Map()
+  const remember = (specifier) => {
+    const { subpath } = splitKernelSpec(specifier)
+    if (subpath === null) return
+    const key = packageOfSpecifier(specifier)
+    const subpaths = subpathsByPackage.get(key) ?? new Set()
+    subpaths.add(subpath)
+    subpathsByPackage.set(key, subpaths)
+  }
 
   const scanFile = (file) => {
     let text
@@ -97,6 +110,7 @@ function collectUsage(repoRoot) {
     }
 
     for (const match of text.matchAll(NAMED_IMPORT_RE)) {
+      remember(match[3])
       const pkg = packageOfSpecifier(match[3])
       const names = match[2]
         .split(',')
@@ -122,6 +136,7 @@ function collectUsage(repoRoot) {
     }
 
     for (const match of text.matchAll(OTHER_IMPORT_RE)) {
+      remember(match[2])
       const pkg = packageOfSpecifier(match[2])
       if (match[1] !== undefined) {
         typeOnly.set(pkg, (typeOnly.get(pkg) ?? 0) + 1)
@@ -154,7 +169,7 @@ function collectUsage(repoRoot) {
   for (const top of ['plugins', 'src', 'test', 'scripts']) {
     scanDir(path.join(repoRoot, top))
   }
-  return { runtime, typeOnly, augment, namedByPackage }
+  return { runtime, typeOnly, augment, namedByPackage, subpathsByPackage }
 }
 
 function parseArgs(argv) {
@@ -221,14 +236,16 @@ function main() {
     return
   }
 
-  const { runtime, typeOnly, augment, namedByPackage } = collectUsage(repoRoot)
+  const { runtime, typeOnly, augment, namedByPackage, subpathsByPackage } = collectUsage(repoRoot)
   const packages = collectPackages(repoRoot, scopeDir)
 
   const rows = []
   for (const { name, dir } of packages) {
     if (args.package !== null && name !== args.package) continue
     const edges = { runtime: runtime.has(name), type: typeOnly.has(name), augment: augment.has(name) }
-    const exports = exportsOf(dir)
+    // The package's surface across every entry its importers name — the root
+    // alone reads a dynamic plugin package as exporting nothing but `apply`.
+    const exports = exportsAcross(dir, subpathsByPackage.get(name) ?? [])
     if (exports === null) {
       rows.push({ name, edges, exports: null, adopted: [], unused: [] })
       continue

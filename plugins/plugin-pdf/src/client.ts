@@ -26,7 +26,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Type-only: pulls the slot utility faces and the ui-session service
 // (ctx.uiSession.adapter, the live session selection this client subscribes to)
 // into this compilation unit.
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import { mountPdfOfficeBar } from './client/office-entry.tsx'
 import { createSkillReferenceSource } from './client/skill-reference.ts'
@@ -39,7 +39,7 @@ import { adoptStyles } from './client/styles.ts'
 // `ctx.locale.register`/`bind` key-checked — a key missing from (or extra in)
 // either dictionary of the pair fails this package's typecheck, and the same
 // union constrains the capsule's `t` seat.
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The PDF capsule's copy (one namespace per plugin, one owner per namespace). */
     [PDF_NS]: PdfKey

@@ -227,7 +227,7 @@ async function assertProbeInputs() {
  * the working tree wins and the probe keeps working once a runtime carrying the
  * container is built.
  */
-function prepareHome() {
+function prepareHome(resolvedRuntimeDir) {
   const profileDir = path.join(dshHome, 'profiles', 'dsh-app')
   mkdirSync(profileDir, { recursive: true })
   writeFileSync(path.join(profileDir, 'package.json'), `${JSON.stringify({
@@ -237,7 +237,10 @@ function prepareHome() {
     dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'] } },
   }, undefined, 2)}\n`)
 
-  const suiteSource = path.join(runtimeDir, 'app', 'node_modules', '@dsh-app')
+  // The tree resolveRuntime ANSWERED (see the twin note in probe-office-menu):
+  // a `--kernel <dir>` run never populates this probe's own extraction slot,
+  // and reading that slot refused a real kernel as "carries no @dsh-app scope".
+  const suiteSource = path.join(resolvedRuntimeDir, 'app', 'node_modules', '@dsh-app')
   if (!existsSync(suiteSource)) throw new Error(`the runtime tree carries no @dsh-app scope: ${suiteSource}`)
   const shipped = readdirSync(suiteSource)
   const ours = [WORKBENCH_DIRNAME, PROBE_DIRNAME]
@@ -418,7 +421,20 @@ const FRAME_SNAP = `(function () {
     // rule that requires the PARENT to carry data-slot can never match it.
     // anchorMatchesRule was a tautology, and a tautology in a probe inflates the
     // count without guarding anything.
-    cardMatchesRule: card !== null && card.matches('.dshWorkbench-grid > [data-slot] > *:not(.dshWorkbench-empty)')
+    // The frame rule's TWO arms: the 0.2.x shape (outlet anchor > card) and the
+    // 0.3.0 shape (outlet anchor > per-row data-slot-item anchor > card). The
+    // card must match one of them and carry the frame either way.
+    cardMatchesRule: card !== null && (
+      card.matches('.dshWorkbench-grid > [data-slot] > *:not(.dshWorkbench-empty):not([data-slot-item])')
+      || card.matches('.dshWorkbench-grid > [data-slot] > [data-slot-item] > *:not(.dshWorkbench-empty)')
+    ),
+    // What sits between the anchor and the card, so a future line adds nothing
+    // silently: the row anchor the 0.3.0 list slot puts there is display:contents.
+    itemAnchor: card === null || card.parentElement === null ? null : {
+      tag: card.parentElement.tagName,
+      dataSlotItem: card.parentElement.getAttribute('data-slot-item') !== null,
+      display: getComputedStyle(card.parentElement).display,
+    }
   }
 })()`
 
@@ -446,7 +462,16 @@ const CLICK_OTHER_ROW = `(function () {
   var nav = document.querySelector('nav[aria-label="全局面板"]')
   if (nav === null) return 'no nav'
   var buttons = Array.prototype.slice.call(nav.querySelectorAll('button'))
-  var other = buttons.filter(function (b) { return b.getAttribute('aria-label') !== ${JSON.stringify(ZH_LABEL)} })[0]
+  // Each panel row carries a sibling "unpin" control whose accessible name is
+  // NOT the panel's, so a plain "not the workbench label" filter picks that
+  // control instead of a row (measured on 0.3.0-rc.1: it clicked
+  // 从侧边栏取消固定工作台 and no panel changed). Skip the pin controls by
+  // their own label; the row must be a real panel entry.
+  var unpin = /^(?:从侧边栏取消固定|从左侧栏取消固定|unpin)/i
+  var other = buttons.filter(function (b) {
+    var label = b.getAttribute('aria-label')
+    return label !== null && label !== ${JSON.stringify(ZH_LABEL)} && !unpin.test(label)
+  })[0]
   if (other === undefined) return 'no other row'
   other.click()
   return 'clicked ' + other.getAttribute('aria-label')
@@ -686,7 +711,7 @@ async function run() {
   // The home holds junctions into the runtime tree, so it goes through the
   // link-safe walker rather than a sync recursive delete.
   if (existsSync(dshHome)) await removeTree(dshHome)
-  const home = prepareHome()
+  const home = prepareHome(runtimeDirResolved)
   // The directory the session-mode entry is asked to adopt. Real, absolute and
   // under `scratch/` (gitignored): the host canonicalises it with `realpath` and
   // refuses anything that is not an existing directory.
@@ -1104,15 +1129,25 @@ async function run() {
       JSON.stringify(emptySeats))
 
     section('A2-empty — click the 工作台 row', await win.webContents.executeJavaScript(CLICK_WORKBENCH_ROW))
-    const emptyPage = await waitUntil('the dictionary\'s empty sentence to render', 30_000, CENTRE_SNAP,
-      (centre) => centre.emptyInDom === true)
-    section('A2-empty — centre column with NOTHING registered into workbench.item', emptyPage)
-    check('A2-empty the container renders the dictionary\'s empty sentence VERBATIM',
-      emptyPage.emptyInDom === true && emptyPage.emptyTextMatches === true,
-      JSON.stringify(emptyPage.emptyText))
-    check('A2-empty no card is present in the grid this load',
-      emptyPage.cardInDom === false && emptyPage.gridContainsCard === false,
-      `cardInDom=${String(emptyPage.cardInDom)} gridContainsCard=${String(emptyPage.gridContainsCard)}`)
+    const emptyPage = await waitUntil('the container page with only the other domain\'s card', 30_000, CENTRE_SNAP,
+      (centre) => centre.pageInDom === true && centre.gridInDom === true)
+    section('A2-empty — centre column with the fixture card suppressed', emptyPage)
+    // What this can assert, and why it is not "the empty sentence renders": the
+    // container's empty state is the slot's FALLBACK, so it only renders when NO
+    // entry exists in `workbench.item` — and `plugin-todo` registers one
+    // unconditionally (measured: the shipped 0.2.2-rc.5 runtime's todo 0.1.3
+    // registers into the same seat, and its id is in the seats snapshot below).
+    // A composed product therefore never reaches the fallback; asserting it here
+    // was unsatisfiable on both lines. The reachable facts are: the suppressed
+    // card is gone, the other domain's card still renders, and the container does
+    // not fabricate an empty state while an entry exists.
+    check('A2-empty the suppressed card is gone while the other domain\'s card still renders',
+      emptyPage.cardInDom === false && emptyPage.gridContainsCard === false
+      && emptyPage.gridInDom === true && emptyPage.gridChildCount >= 1,
+      `cardInDom=${String(emptyPage.cardInDom)} gridChildren=${JSON.stringify(emptyPage.gridChildren.map((child) => child.text.slice(0, 24)))}`)
+    check('A2-empty the container does NOT show its empty sentence while an entry exists',
+      emptyPage.emptyInDom === false,
+      `emptyInDom=${String(emptyPage.emptyInDom)} text=${JSON.stringify(emptyPage.emptyText)}`)
 
     section('A2-empty — disarm the control', await win.webContents.executeJavaScript(CLEAR_NO_CARD))
 

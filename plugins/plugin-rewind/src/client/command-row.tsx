@@ -17,7 +17,7 @@
 
 import { useMemo, type ReactNode } from 'react'
 import type { CommandNode, CommandRowProps } from '@deepseek-ai/dsh-client-ui-chat/client'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { NS } from './locales.ts'
 import { hostMessage } from './messages.ts'
 

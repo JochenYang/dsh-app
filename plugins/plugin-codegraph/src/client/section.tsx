@@ -23,9 +23,9 @@
  * @module @dsh-app/plugin-codegraph/client/section
  */
 
-import { Button, Menu, PathLabel, RiskConfirmation, Tag, Tooltip, fileSizeText, IconChevronDownOutlineRegular, type TagTone } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Menu, PathLabel, RiskConfirmation, Tag, Tooltip, fileSizeText, IconChevronDownOutlineRegular, type TagTone } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { PropsLocale, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { en, NS, type CodegraphKey } from './locales.ts'
 import { nameBubble } from './row.ts'
 // Type only: the one key list, so the page cannot show a counter the host does not keep.

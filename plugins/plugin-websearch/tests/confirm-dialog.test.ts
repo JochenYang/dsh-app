@@ -19,7 +19,7 @@ describe('the confirmation dialog', () => {
   const styles = source('styles.ts')
 
   it('composes the host primitives instead of redrawing them', () => {
-    assert.match(dialog, /import \{ Button, Modal \} from '@deepseek-ai\/dsh-client-ui-primitives'/u)
+    assert.match(dialog, /import \{ Button, Modal \} from '@deepseek-ai\/dsh-client-ui-primitives\/client'/u)
     assert.match(dialog, /<Modal\b/u)
     assert.match(dialog, /<Button\b/u)
     assert.match(dialog, /data-modal-autofocus/u, 'the initial focus is the CANCEL button')

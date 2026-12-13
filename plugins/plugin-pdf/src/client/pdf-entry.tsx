@@ -27,8 +27,8 @@
 
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { HostObservable, StandardSourceBinding } from '@deepseek-ai/dsh-client-ui-slots'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { HostObservable, StandardSourceBinding } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { OFFICE_ACTIVE_FORMAT } from '../office-format.ts'
 import { pdfModeApi } from './api.ts'
 import type { ModeValue } from './api.ts'
