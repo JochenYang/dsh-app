@@ -50,6 +50,11 @@ alpha.1 → rc.1 只差 21 个提交、693 个文件（+3342 / −3647）：vend
 | K5 | **`ctx.tools.schemas()` 已被移除，`plugin-archives` 的 `/search` 每次 500。** 只有真机 smoke 看得见：调用点在结构切片后面（本地 `ToolsLike` + `ctx.get('tools') as`），grep 名字与类型门禁都不报；预适配 §4.5 的「`schemas` 0 命中」因此是错的 | `ToolsLike.get(name)`（注册表 0.3.0 的公开解析）替代，可用性探测单独 `try`（根未加载时答 false，不把搜索变成 500）；补 `/search` 单测——此前该路由没有正向用例 |
 | K6 | **`webServer` 路由的栅栏从「路由属主」移到了服务端。** 同一条 prefix 路由，0.2.2-rc.5 上无 cookie / 异源都拿到 200 正文；0.3.0-rc.1 上答 401 / 403（探针 S5b 实测）。这是上游硬化，但它推翻了 W14 决策的依据 | 决策**重做并保留**（套件路由仍走 Connection 载体，理由改为「carrier 是每种组合都保证存在的接缝」）；W14 note 记在 `workbench-hub.md`，探针 S5b 改写为守当前契约 |
 | K7 | **工作台的卡片框在 0.3.0 上整片消失。** 0.3.0 的 list 槽在 outlet 锚点与卡片之间多了一层每行锚点（`data-slot-item`，同样 `display:contents`），而卡片框的规则只认 `[data-slot] > *`，于是框落在那一层无盒子的锚点上被丢弃——探针 A3b 实测卡片 padding/border/radius/background 全为 0 | 规则改成两条臂（旧的 `> *:not([data-slot-item])` + 新的 `> [data-slot-item] > *`），回滚到 0.2.x 仍生效；hover 与 reduced-motion 同步 |
+| K8 | **kit 0.2.5 的 Linux 引擎改了名。** 0.2.3 的 Linux 只有共享的 `libreoffice-kit-wasm`；0.2.5 换成 `libreoffice-kit-linux-<arch>-glibc`，不再发 wasm。构建按 `<platform>-<arch>` 推名字，于是 Linux 回落到 `wasm` 并在载荷装配时报「no libreoffice-kit-wasm engine was installed」——CI 的 Linux cell 首轮因此红 | 引擎名改为问 kit 自己的 `optionalDependencies`（linux 依次试 `<native>` / `-glibc` / `-musl` / `wasm`），没有引擎可发的目标在装配前就拒绝并点名；对真实 0.2.5 manifest 实测四个目标各选中正确引擎 |
+
+发布首轮还让**版本计数器门禁**抓到一处本该抓到的事：`/client` codemod 改了 `plugin-usage` / `plugin-rewind` / `plugin-effort` 的 client 源码而版本未动，
+门禁（`test/plugin-version-bump.test.mjs`）按「改代码必须同 commit 抬版本」拒绝——三个各加一位（`0.3.4` / `0.2.5` / `0.2.9`），
+changeset 的插件清单同步扩到 12 个。**`suiteVersion` 因此从 `2cbea8fb` 变为 `c9a281d9`**（下文 §5/§6 已按新值记）。
 
 另有两处是依赖自身漂移、被这次重装暴露的，与内核无关但一并修在源头：
 
@@ -122,7 +127,7 @@ token 交换、cookie 只来自交换、token 不进日志。复验：`host-arg-
 ```
 runtime-dist/dsh-runtime-win32-x64-0.3.0-rc.1.tgz   138.7 MB, 24536 files, sha512 1bdbb756…
 runtime-dist/office-payload-win32-x64-0.3.0-rc.1.tgz  74.9 MB, version 0.2.5, sha512 7aef8ede…
-manifest: dshVersion 0.3.0-rc.1, suiteVersion 2cbea8fb
+manifest: dshVersion 0.3.0-rc.1, suiteVersion 2cbea8fb（K8 修好、三个插件抬版本后为 c9a281d9，本机未再重打；发布以 CI 产物为准）
 ```
 
 | 检查 | 结果 |
@@ -138,9 +143,10 @@ manifest: dshVersion 0.3.0-rc.1, suiteVersion 2cbea8fb
 
 ## 6 发布影响
 
-- 行为变化的 9 个插件已各加一位版本（`changesets/kernel-0.3.0-rc.1.md` 列全）：
+- 行为变化的 12 个插件已各加一位版本（`changesets/kernel-0.3.0-rc.1.md` 列全）：
   archives 0.2.8、brand 0.2.9、client-ui 0.6.9、codegraph 0.3.4、pdf 0.3.2、ppt 0.4.2、
-  swarm 0.9.8、todo 0.1.5、workbench 0.1.3。本机最终产物 `suiteVersion = 2cbea8fb`。
+  swarm 0.9.8、todo 0.1.5、workbench 0.1.3；发布首轮后 usage 0.3.4、rewind 0.2.5、effort 0.2.9 补入
+  （`/client` codemod 改了它们的 client 源码）。`suiteVersion = c9a281d9`。
 - **办公载荷版本随 kit 变为 `0.2.5-py3.12.14`**（K1）：新运行时要求它，而载荷资产随 runtime
   发布一起上传——所以「先发 runtime、后发外壳」这次不是惯例而是硬前提；顺序本身没变。
 - 已装用户的载荷身份不含 wheel 集与 Node（`officePayloadVersion` 只看 kit 与 Python 版本），
