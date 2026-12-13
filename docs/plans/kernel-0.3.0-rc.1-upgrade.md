@@ -1,6 +1,6 @@
 # 内核线 0.2.2-rc.5 → 0.3.0-rc.1：换线执行记录
 
-- Status: active（**代码与验证已完成 2026-12-13；本地未提交，等业主授权**；发布未做）
+- Status: done（**2026-12-13 已发布：runtime-0.3.0-rc.1 + 外壳 v0.21.1**，见 §8）
 - Plan date: 2026-12-12（真机与审查收尾 2026-12-13）
 - 上游：`dist-tags.next = 0.3.0-rc.1`（2026-12-12T14:07Z），`latest` 仍是 0.2.2-rc.5
 - 设计依据：[`kernel-0.3.0-alpha.1-preflight.md`](kernel-0.3.0-alpha.1-preflight.md)（C1–C18；该文件已标 superseded）
@@ -139,7 +139,7 @@ manifest: dshVersion 0.3.0-rc.1, suiteVersion 2cbea8fb（K8 修好、三个插�
 | `probe-launch-folder.mjs --kernel <树>` | **PASS（22 checks）**：`ctx.workspaces` / `ctx.uiWorkspace` 两个接缝仍在（探针此前在 rc.5 上因只认双引号而误报，已修） |
 | 隔离 `DSH_HOME` 的 `npm run dev` | 进入主界面：`kernel line moved 0.2.2 → 0.3.0; the window's stored client state was reset`、`web transport ready at …`、无 `did not activate` / 加载失败 / 异常行；profile 与 suite layer 在隔离 home 内自建 |
 
-所有“会不会坏”的结论到这一步都有真机证据；仍没做的只有**发布**（tag/runtime/镜像）与**提交**（等授权）。
+所有“会不会坏”的结论到这一步都有真机证据；发布与提交已在同日完成，见 §8。
 
 ## 6 发布影响
 
@@ -166,3 +166,24 @@ manifest: dshVersion 0.3.0-rc.1, suiteVersion 2cbea8fb（K8 修好、三个插�
 - C12「profile 镜像改路径行」**不做**：核对后，本仓的镜像（`mirrorRuntimeIntoProfile`）搬的是**包**，
   给 frames 线的宿主解析用，不写任何 loader 行；bundle 行的包解析顺序变化对它没有影响。
   `process-rules.md` 的「镜像拥有 PACKAGES」一条仍然成立，不改。
+
+## 8 发布记录 `[实测 2026-12-13]`
+
+提交：`5bd5c45` 换线、`2f4e635` 引擎选择、`6963e28` 执行记录、`c301fcc` 版本与 changelog；
+`main` 与 `v0.21.1` 已推送，推送后的 CI 49058695436 全绿。
+
+- **runtime 先发**（run 49059809067，workflow_dispatch）：六 cell + mirror-runtime 全绿，
+  `app` 作业按设计 skipped。六份 `manifest-<cell>.json` 全部 `dshVersion 0.3.0-rc.1`、
+  `suiteVersion c9a281d9`；win32-x64 的 sidecar 与 manifest `integrity` 一致；tarball 内 20 个
+  `@dsh-app` 插件版本与 §6 清单逐一对上；六份 `office-payload-<cell>-0.3.0-rc.1.tgz`
+  （win/mac `0.2.5-py3.12.14`、linux `0.2.5`，引擎 `linux-<arch>-glibc`）与 `.sha512`、`.json` 齐；
+  release 保持 prerelease。
+- **外壳随后**（tag `v0.21.1` → run 49062116948）：`prepare-release`、`resolve`、四个 `app` cell 全绿，
+  runtime 六 cell 与 runtime mirror 按「完整 runtime 已存在」跳过；四个 cell 的日志各自打印
+  `bundled kernel: dsh-runtime-<cell>-0.3.0-rc.1.tgz` 且 `bundled manifest matches the packaged target`。
+  draft 21 个资产；`gen-release-notes.mjs v0.21.1` 生成双语 notes 后以 `--notes-file` 发布。
+- **ModelScope 镜像**：发布触发的首次 run 49062998490 在下载资产阶段被 GitHub CDN 的
+  `stream error: PROTOCOL_ERROR` 打断（瞬时故障，与内容无关）；按清单回填
+  `gh workflow run publish-mirror.yml -f tag=v0.21.1`，run 49063138289 `OK`：21 个文件镜像成功、
+  `releases/latest/` 清掉 17 个 0.21.0 旧文件、`releases/archive/0.19.2/` 按保留策略删除。
+
