@@ -8,6 +8,18 @@ DSH APP 的版本变更记录。每个版本只记录相对**上一发布版**�
 
 双语条目对齐维护：`### 中文` / `### English` 子节条目一一对应、顺序一致，新条目加在列表顶部。
 
+## [v0.21.1] - 2026-12-13
+
+### 中文
+- 主进程不再随子进程的一行输出无限增长：超长单行在 64 KiB 处截断转发，stderr 摘要只保留自身长度的内容。
+- 内核换到 0.3.0-rc.1：启动时由外壳向内核下发登录凭据；`/` 菜单的办公组随内核技能合并为「Office 文档 / PDF 文档 / 演示文稿」三行；办公转换载荷随内核升级到 LibreOffice 套件 0.2.5；归档列表的会话标题、模型页的实时目录、「在文件夹中显示」、待办日面板间距与 swarm 的续跑在新内核上恢复工作。
+- 套件插件：设置页请求体不是合法 JSON 时只返回固定错误码，不再把请求原文带进错误提示；Hooks、MCP、预设包、联网搜索的确认对话框改用宿主原语（警示图标、遮罩模糊），默认焦点落在取消按钮。
+
+### English
+- The shell no longer grows with a single line of child output: an unterminated line is forwarded in 64 KiB pieces, and the stderr tail holds only what it reports.
+- Kernel moved to 0.3.0-rc.1: the shell now hands the kernel its sign-in credential at startup; the Office group in the `/` menu follows the kernel's merged skill as three rows (Office documents / PDF documents / Presentations); the office-conversion payload moves to LibreOffice kit 0.2.5 with the kernel; session titles in the archive list, the models page's live catalog, reveal in file manager, the to-do day panel spacing and swarm resume work again on the new kernel.
+- Suite plugins: a malformed settings request now answers a fixed error code instead of echoing the request body; the Hooks, MCP, Presets and Web-search confirmations compose the host's Modal (warning icon, blurred mask) and Button, with the initial focus on Cancel.
+
 ## [v0.21.0] - 2026-11-29
 
 ### 中文
