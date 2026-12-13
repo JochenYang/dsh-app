@@ -1461,10 +1461,30 @@ async function writeFileInventory(runtimeDir, manifest) {
  * @param arch - Node arch of the artifact being built.
  * @returns engine suffix as it appears in the engine package name.
  */
+/**
+ * The engine suffix the kit publishes for one target, read off its OWN
+ * `optionalDependencies`.
+ *
+ * The engine is named after the kit plus a target suffix, and the suffix is
+ * not always `${platform}-${arch}`: the 0.2.5 kit moved Linux from the shared
+ * `wasm` fallback to native packages with a libc qualifier
+ * (`libreoffice-kit-linux-x64-glibc`), so the exact name has to be asked for
+ * rather than derived. Order is most-specific first; `wasm` is the kit's own
+ * catch-all and stays last.
+ *
+ * @param kitManifest - the installed kit's manifest.
+ * @param platform - `win32` | `darwin` | `linux`.
+ * @param arch - `x64` | `arm64`.
+ * @returns the suffix (`win32-x64`, `linux-x64-glibc`, `wasm`, …), or undefined
+ *   when the kit publishes no engine for this target at all.
+ */
 function selectOfficeEngine(kitManifest, platform, arch) {
   const native = `${platform}-${arch}`
+  const candidates = platform === 'linux'
+    ? [native, `${native}-glibc`, `${native}-musl`, 'wasm']
+    : [native, 'wasm']
   const declared = kitManifest?.optionalDependencies ?? {}
-  return Object.hasOwn(declared, `@deepseek-ai/libreoffice-kit-${native}`) ? native : 'wasm'
+  return candidates.find((candidate) => Object.hasOwn(declared, `@deepseek-ai/libreoffice-kit-${candidate}`))
 }
 
 /**
@@ -1828,6 +1848,13 @@ async function buildOfficePayload(work, runtimeDir, platform, arch) {
     throw new Error(`${kitManifestPath} declares no version — the payload cannot be identified`)
   }
   const engine = selectOfficeEngine(kitManifest, platform, arch)
+  if (engine === undefined) {
+    throw new Error(
+      `the kit ${kitVersion} publishes no engine for ${platform}-${arch}: its optionalDependencies declare none of `
+      + `${[`${platform}-${arch}`, platform === 'linux' ? `${platform}-${arch}-glibc` : '', 'wasm'].filter(Boolean).join(', ')}. `
+      + 'An engine-less payload cannot convert anything, so no payload artifact is produced for this cell',
+    )
+  }
   const python = primaryRuntimeSource()
   const pythonVersion = python === null
     ? null
