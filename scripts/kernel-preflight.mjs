@@ -1183,17 +1183,23 @@ function checkPeers(target, baseline, imports, findings, specsOf = declaredSpecs
   // devDependency pin is the one that decides what tsc resolves, a caret peer
   // range the one the profile checks, and they can disagree.
   let mismatched = 0
+  let undecidable = 0
   for (const { peer, range, from } of [...ranges.values()].sort((left, right) => `${left.peer}@${left.range}`.localeCompare(`${right.peer}@${right.range}`))) {
     const ours = specsOf.get(peer)
     if (ours === undefined || ours.size === 0) continue
-    const outside = [...ours].filter((spec) => !specReaches(spec, range))
+    const judged = [...ours].map((spec) => [spec, specReaches(spec, range)])
+    undecidable += judged.filter(([, result]) => result === 'undecidable').length
+    const outside = judged.filter(([, result]) => result === false).map(([spec]) => spec)
     if (outside.length === 0) continue
     mismatched += 1
     findings.blocker('peers', `${peer} ${range} ← ${from}`,
       `the target requires ${range}; this repository declares ${outside.join(', ')}, which shares no version with it`,
       'move the spec with the line: the exact devDependencies pin decides what the type gate resolves, the peerDependencies range what the profile checks')
   }
-  findings.note('peers', `${String(mismatched)} peer range(s) outside the target's`, mismatched === 0 ? 'every declared peer spec shares a version with the target\u2019s range' : 'see above')
+  if (undecidable > 0) {
+    findings.note('peers', `${String(undecidable)} peer spec(s) not decidable`, 'a declaration or a target range is not a semver range (workspace:, file:, …), so that pair was skipped rather than judged; in --dir mode the target declares workspace: ranges by construction')
+  }
+  findings.note('peers', `${String(mismatched)} peer range(s) outside the target's`, mismatched === 0 && undecidable === 0 ? 'every declared peer spec shares a version with the target\u2019s range' : 'see above')
 }
 
 /**
@@ -1210,11 +1216,16 @@ function checkPeers(target, baseline, imports, findings, specsOf = declaredSpecs
  *
  * @param {string} spec - the spec this repository declares.
  * @param {string} range - the range the target requires.
- * @returns {boolean} whether some version the target can install satisfies the spec.
+ * @returns {boolean|'undecidable'} whether some version the target can install
+ *   satisfies the spec, or 'undecidable' when either side is not a semver range
+ *   at all — counted and noted by the caller, never silently judged either way.
  */
 function specReaches(spec, range) {
+  // A checkout target declares its internal ranges as `workspace:~` (pnpm), which
+  // is not a semver range at all; like any non-range spec it is not decidable here.
+  if (semver.validRange(range) === null || semver.validRange(spec) === null) return 'undecidable'
   const lowest = semver.minVersion(range)
-  if (lowest === null) return true // not decidable: never a finding on a guess
+  if (lowest === null) return 'undecidable' // not decidable: never a finding on a guess
   if (lowest.prerelease.length > 0) return semver.satisfies(lowest, spec)
   return semver.intersects(spec, range)
 }

@@ -498,3 +498,19 @@ test('a declared peer whose spec shares no version with the target\u2019s range 
   checkPeers(stable, { packageOf: () => ({ manifest: {} }) }, imports, stableFindings, new Map([['@deepseek-ai/cordis', new Set(['^4.1.5'])]]))
   assert.equal(stableFindings.count('blocker'), 0)
 })
+
+test('a non-semver target range (a checkout\u2019s workspace: spec) is noted as undecidable, never a silent pass', () => {
+  // In --dir mode the target is a pnpm checkout whose internal ranges are
+  // `workspace:~`; semver.minVersion throws on those. The pair must be counted
+  // and noted, and the summary must not claim every spec was judged.
+  const target = {
+    packageOf: () => ({ manifest: { peerDependencies: { '@deepseek-ai/cordis': 'workspace:~' } } }),
+  }
+  const findings = new Findings()
+  checkPeers(target, { packageOf: () => ({ manifest: {} }) }, new Map([['@deepseek-ai/dsh-agent', new Set(['defineTool'])]]), findings, new Map([['@deepseek-ai/cordis', new Set(['4.1.0'])]]))
+  assert.equal(findings.count('blocker'), 0, 'an undecidable pair is not a finding on a guess')
+  const undecidable = findings.items.find((item) => item.subject.includes('not decidable'))
+  assert.ok(undecidable, 'the skip is reported, not silent')
+  const summary = findings.items.find((item) => /peer range\(s\) outside/u.test(item.subject))
+  assert.doesNotMatch(summary.detail, /every declared peer spec shares/u, 'the summary must not claim coverage it did not judge')
+})
