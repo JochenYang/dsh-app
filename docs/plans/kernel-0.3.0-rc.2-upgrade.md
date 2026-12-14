@@ -1,6 +1,6 @@
 # 内核线 0.3.0-rc.1 → 0.3.0-rc.2：换线执行记录
 
-- Status: active（**代码、门禁与真机已完成 2026-12-14；待提交与发版授权**）
+- Status: done（**2026-12-14 已发布：runtime-0.3.0-rc.2 + 外壳 v0.21.2**，见 §8）
 - Plan date: 2026-12-14
 - 上游：`dsh-v0.3.0-rc.2`（2026-12-14T08:36Z，GitHub 预发）；npm `next` 于当日随后追平 rc.2，`latest` 仍是 0.3.0-rc.1
 - 流程判据：[`../agents/kernel-line-regression.md`](../agents/kernel-line-regression.md)
@@ -122,3 +122,25 @@ CUA 的判定（按 §6.3 口径）：**已加载，开启路径未验证**。�
   现有纵深防御是解压前 sha512 + `tar-entry.ts` 的越根拒绝，升 8.x 需与 filter 契约
   同轮验证，另起一轮；③ changeset 门禁只查片段存在、不与 `plugins:` 清单对账
   （pre-existing），后续在门禁侧补对账。
+
+## 8 发布记录 `[实测 2026-12-14]`
+
+提交：`c49b879` 换线（含 changeset 片段）、`cfdb40c` 版本与 changelog；
+`main` 与 `v0.21.2` 已推送，推送后的 CI 49263121217 全绿。两轮独立审查
+（reviewer APPROVE_WITH_COMMENTS、guard PASS-WITH-FINDINGS）P2 全关后放行。
+
+- **runtime 先发**（run 49263966240，workflow_dispatch）：首 attempt 的
+  macOS arm64 cell 在整 15 分钟处被 runner 侧 cancelled（无失败步骤，随后
+  `gh run rerun --failed` 的 attempt 2 单独补跑成功；runtime 上传为 `--clobber`，
+  重跑安全）。六 cell + `mirror-runtime` 全绿，`app` 按设计 skipped。
+  六份 manifest 均 `dshVersion 0.3.0-rc.2`、`suiteVersion c9a281d9`；
+  win32-x64 sidecar 与 manifest `integrity` 一致；六份
+  `office-payload-<cell>-0.3.0-rc.2.tgz`（win/mac `0.2.5-py3.12.14`、
+  linux `0.2.5` + `linux-<arch>-glibc`）齐；release 保持 prerelease。
+- **外壳随后**（tag `v0.21.2` → run 49271306405）：四 app cell 全绿，runtime
+  按设计跳过；每 cell 日志打印 `bundled kernel: dsh-runtime-<cell>-0.3.0-rc.2.tgz`
+  且 manifest 目标匹配。draft 21 资产；`gen-release-notes.mjs v0.21.2` 双语
+  notes 以 `--notes-file` 发布。
+- **ModelScope 镜像**：发布触发 run 49272869844 一次 `OK`（21 文件、
+  `releases/latest/` 17 个 0.21.1 旧文件清掉），无回填。
+- 仍开放：CUA 开启路径真机点查（§7 ①）、`tar` major 升级（§7 ②）。
