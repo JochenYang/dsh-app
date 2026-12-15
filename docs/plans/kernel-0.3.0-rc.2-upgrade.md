@@ -201,3 +201,10 @@ CUA 的判定（按 §6.3 口径）：**已加载，开启路径未验证**。�
 - **发布含义**：`plugin-rewind` 0.2.5 → 0.2.6，changeset `fix-rewind-icon.md`
   （`shell: none`、`plugin-rewind`）；suiteVersion 将随版本变化，需新 runtime + 外壳
   0.21.4 才能送达已装用户。
+- **已发布（同日）**：提交 `a193a5a` 热修、`b5bf93e` 版本与 changelog，`main` 与 `v0.21.4` 已推送；
+  推送后 CI 49544866054 全绿。runtime-only run 49545724358 六 cell + mirror-runtime 全绿，
+  六份 manifest 均 `dshVersion 0.3.0-rc.2`、`suiteVersion ca6a272b`，win32-x64 tarball 内
+  `plugin-rewind` 读到 `0.2.6`。外壳 run 49555978020 四 app cell 全绿（runtime 按设计跳过），
+  每 cell 打印 `bundled kernel: dsh-runtime-<cell>-0.3.0-rc.2.tgz` 且目标匹配；draft 21 资产，
+  `gen-release-notes.mjs v0.21.4` 双语 notes 以 `--notes-file` 发布。ModelScope 镜像 run
+  49558422446 一次 `OK`（21 文件、`releases/latest/` 17 个 0.21.3 旧文件清掉）。
