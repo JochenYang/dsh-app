@@ -269,3 +269,19 @@ test('source rule: the chosen scope reaches the host as a verb, not as a flag', 
   assert.match(entry, /mode === 'conversationOnly' \? `\/rewind conversation \$\{String\(n\)\}`/u,
     'the client no longer sends the messages-only verb')
 })
+
+test('source rule: the wrapper supplies every child renderer the built-in user view calls', () => {
+  // 0.3.0-rc.1 gave `UserMessageNodeView` a second child slot
+  // (`conversation.chat.user-actions`) and made it call `renderSlot` on every
+  // user bubble. The wrapper shadow replaces the kernel registration and cannot
+  // declare the same children, so it must supply BOTH child renderers through
+  // its own `inject`: missing `renderSlot` made the first user bubble throw,
+  // the slot system retired the wrapper, and the recall icon silently vanished
+  // while the message bubbles themselves survived (measured on v0.21.3).
+  const injects = [...entry.matchAll(/inject:\s*\(\)\s*=>\s*\(\{([^}]*)\}\)/gu)].map((match) => match[1])
+  assert.ok(injects.length >= 2, `expected the two chat-node wrapper registrations, found ${String(injects.length)}`)
+  for (const body of injects) {
+    assert.match(body, /renderSlotChain:\s*\(\)\s*=>\s*null/u, 'the wrapper must supply renderSlotChain for user.before')
+    assert.match(body, /\brenderSlot:\s*\(\)\s*=>\s*null/u, 'the wrapper must supply renderSlot for user-actions')
+  }
+})

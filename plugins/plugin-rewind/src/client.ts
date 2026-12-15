@@ -23,13 +23,16 @@
  * The kernel has no action slot on a user-message bubble (`assistant-actions`
  * is reached from the assistant turn tail, and nothing equivalent exists on the
  * user side), so the icon rides the built-in `user` renderer through a wrapper
- * registered at `priority: -1`. That is safe only for a renderer that does NOT
- * call `renderSlot` itself — a wrapper cannot supply the child-slot renderers
- * the owner would have passed, and a throwing registration is retired by the
- * slot system. `UserMessageNodeView` calls `renderSlot` zero times on
- * 0.2.0-rc.2; `turn-tail` calls it three times and must never be wrapped. The
- * wrapper also forwards every prop it receives, including the chat-bound `t`
- * seat, so the built-in's own copy keeps resolving.
+ * registered at `priority: -1`. That renderer calls two CHILD-slot renderers on
+ * every row (`renderSlotChain('conversation.chat.user.before', …)` since
+ * 0.2.2-rc.1, and `renderSlot('conversation.chat.user-actions', …)` since
+ * 0.3.0-rc.1). A wrapper cannot own those children — the registry refuses a
+ * second declaration — so it supplies both as null renderers through `inject`
+ * (a throwing registration is retired by the slot system; missing `renderSlot`
+ * on 0.3.0 did exactly that and the recall icon silently vanished). `turn-tail`
+ * calls `renderSlot` three times and must never be wrapped. The wrapper also
+ * forwards every prop it receives, including the chat-bound `t` seat, so the
+ * built-in's own copy keeps resolving.
  *
  * ## Hiding what was recalled
  *
@@ -377,16 +380,20 @@ export function apply(ctx: ClientContext): void {
     priority: -1,
     locale: CHAT_NS,
     // 0.2.2-rc.1 gave the user node view a CHILD slot
-    // (`conversation.chat.user.before`) and made its renderer call that child's
-    // renderer on every row. This entry replaces that renderer, and it cannot declare
-    // the same child — the registry refuses a second declaration outright ("slot
-    // …already declared", measured: it throws at client boot and the whole transcript
-    // never loads). So the child renderer is supplied here instead: with no
-    // registrant in this profile the chain renders nothing, which is what the
-    // unmodified kernel row would show anyway. If a plugin that decorates the spot
-    // above a user bubble (the kernel's experimental liveshare does) is ever enabled,
+    // (`conversation.chat.user.before`) and 0.3.0-rc.1 added a second one
+    // (`conversation.chat.user-actions`); the renderer calls BOTH child
+    // renderers on every row. This entry replaces that renderer, and it cannot
+    // declare the same children — the registry refuses a second declaration
+    // outright ("slot …already declared", measured: it throws at client boot
+    // and the whole transcript never loads). So both child renderers are
+    // supplied here instead: with no registrant in this profile they render
+    // nothing, which is what the unmodified kernel row would show anyway.
+    // Missing `renderSlot` on 0.3.0 made the wrapper throw on the first user
+    // bubble and the slot system retired it: messages survived and the recall
+    // icon silently disappeared. If a plugin that decorates either spot (the
+    // kernel's experimental liveshare decorates `user.before`) is ever enabled,
     // this must become a pass-through rather than a null renderer.
-    inject: () => ({ renderSlotChain: () => null }),
+    inject: () => ({ renderSlotChain: () => null, renderSlot: () => null }),
   }, makeMessageActionView('user', deps)))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node',
@@ -394,11 +401,12 @@ export function apply(ctx: ClientContext): void {
     priority: -1,
     locale: CHAT_NS,
     // Steering renders through the SAME built-in component (`UserMessageNodeView`),
-    // so it calls the same child renderer and needs the same seat — the kernel's own
-    // steering registration supplies exactly this. Without it the first steering row
-    // it renders throws, and the slot system retires this entry for good: the row
-    // survives (the kernel's own entry takes over) but the wrapper is gone.
-    inject: () => ({ renderSlotChain: () => null }),
+    // so it needs the same child renderers — the kernel's own steering
+    // registration supplies both as nulls for the same reason. Without them the
+    // first steering row it renders throws, and the slot system retires this
+    // entry for good: the row survives (the kernel's own entry takes over) but
+    // the wrapper is gone.
+    inject: () => ({ renderSlotChain: () => null, renderSlot: () => null }),
   }, makeMessageActionView('steering', deps)))
 
   // --- The typed-command path. A recall typed by hand (`/rewind 2`) runs

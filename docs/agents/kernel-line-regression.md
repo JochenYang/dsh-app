@@ -218,6 +218,19 @@ npm run check:remote-injects
 `remote.<ns>` 比对；局部 `const remote = ctx.remote.<ns>` 绑定与 `inject` 声明自身不计。
 契约测试在 `test/remote-injects.test.mjs`（改回旧 inject 必红）。
 
+### 2.2.4 被包装的内核渲染器新增子插槽（实测）
+
+用 `priority: -1` 的 shadow 注册包装内核的 keyed 渲染器时（本仓只有 `plugin-rewind` 包装
+`conversation.chat.node` 的 `user` / `steering` 两个 key），包装条目不能重新声明内核注册已经
+声明的子插槽——注册表会报 `slot … already declared`。内核渲染器每多调用一个子插槽渲染器
+（`renderSlotChain` / `renderSlot`），包装条目的 `inject` 就必须多提供一个同名渲染器。
+0.3.0-rc.1 给 `UserMessageNodeView` 加了 `conversation.chat.user-actions` 子插槽并在每条用户
+消息上调用 `renderSlot`；rewind 只注入了 `renderSlotChain`，第一条用户气泡就抛
+`TypeError: renderSlot is not a function`，插槽错误边界撤下包装条目、回落到内核自带渲染器：
+**消息在、撤回图标没了**（2026-12-15 在 v0.21.3 上实测；声明的回归规则在
+`plugins/plugin-rewind/tests/message-action.test.ts`）。换线后应检查被包装渲染器的调用面：
+`rg "renderSlot(Chain)?\(" <内核 chat 包>`，同时留意包装注册的 `inject` 返回对象。
+
 ### 2.3 新增面是否该用（已有）
 
 2.1 只查“我导入的名字还在吗”，看不见另一半：**这条线新增了什么是我们本该用的**。

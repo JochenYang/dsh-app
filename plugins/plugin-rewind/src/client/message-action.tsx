@@ -8,11 +8,13 @@
  * turn tail, and nothing equivalent exists for the user side. So the icon rides
  * the built-in `user` renderer, which this module wraps.
  *
- * Wrapping is only safe for a renderer that does NOT call `renderSlot` itself:
- * a wrapper cannot supply the child-slot renderers the owner would have passed,
- * and the slot system retires a registration that throws. `UserMessageNodeView`
- * calls `renderSlot` zero times (measured on 0.2.0-rc.2) — unlike `turn-tail`,
- * which calls it three times and must never be wrapped.
+ * Wrapping is only safe while the wrapper supplies every child-slot renderer
+ * the built-in calls: a wrapper cannot declare the children (the kernel's
+ * registration owns them), so `client.ts` injects null `renderSlotChain` and
+ * `renderSlot` renderers. `UserMessageNodeView` calls `renderSlotChain` once
+ * and `renderSlot` once on 0.3.0 (the second was added with the
+ * `conversation.chat.user-actions` child; without it the wrapper throws and is
+ * retired) — unlike `turn-tail`, which must never be wrapped.
  *
  * The wrapper resolves the built-in component through `slots.entries(...)` at
  * mount and re-resolves while it is absent, because registration order is not

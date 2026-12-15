@@ -176,3 +176,28 @@ CUA 的判定（按 §6.3 口径）：**已加载，开启路径未验证**。�
   每 cell 打印 `bundled kernel: dsh-runtime-<cell>-0.3.0-rc.2.tgz` 且目标匹配；draft 21 资产，
   `gen-release-notes.mjs v0.21.3` 双语 notes 以 `--notes-file` 发布。ModelScope 镜像 run
   49462719616 一次 `OK`（21 文件、`releases/latest/` 17 个 0.21.2 旧文件清掉）。
+
+## 10 发布后热修（2026-12-15）：撤回图标消失
+
+- **症状**（业主报告）：用户消息下方悬停时的撤回图标不见了，消息本身正常。
+- **根因**：0.3.0-rc.1 给 `UserMessageNodeView` 增加了第二个子插槽
+  `conversation.chat.user-actions`，并让渲染器在每条用户消息上调用
+  `renderSlot('conversation.chat.user-actions', …)`（0.2.2-rc.5 只有 `renderSlotChain`）。
+  rewind 的包装注册（`priority: -1`，shadow 掉内核的 `user`/`steering` 条目）通过
+  `inject` 只提供了 `renderSlotChain`，没有 `renderSlot` → 第一条用户气泡渲染时抛
+  `TypeError: renderSlot is not a function` → 插槽错误边界把包装条目撤下，回落到内核自带
+  渲染器：气泡还在，图标没了。同一处也影响 `steering` 包装（内核自己的 steering 注册
+  两个 child renderer 都注入为 null，正是为此）。
+- **修法**：`plugins/plugin-rewind/src/client.ts` 两个包装注册的 `inject` 都补
+  `renderSlot: () => null`（与内核 steering 注册的写法一致）；注释更新为双 child 渲染器。
+- **验证**（真实窗口，独立 Electron 探针连 rc.2 运行时 + 隔离 home + 合成用户消息会话）：
+  变异版（旧 inject）复现 `slot entry crashed in 'conversation.chat.node': TypeError:
+  renderSlot is not a function`、`icons: 0`；修复版 `icons: 1`、console 无错误。
+  `plugin-rewind` 226 项测试（225 过、1 跳过）+ 四道 artifact 门；根 `npm test` 805 项
+  （804 过、1 跳过）；`check:slots` / `check:remote-injects` / `check:graph` /
+  `check:suites:gate` / `check:primitives` 全过。
+- **门禁**：`plugins/plugin-rewind/tests/message-action.test.ts` 新增 source rule
+  （两个包装注册的 inject 必须同时含 `renderSlotChain` 与 `renderSlot`）。
+- **发布含义**：`plugin-rewind` 0.2.5 → 0.2.6，changeset `fix-rewind-icon.md`
+  （`shell: none`、`plugin-rewind`）；suiteVersion 将随版本变化，需新 runtime + 外壳
+  0.21.4 才能送达已装用户。
