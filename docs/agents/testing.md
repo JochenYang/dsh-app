@@ -52,9 +52,11 @@ decision, not a test fix.
 **CI** (`.github/workflows/ci.yml`) is the definition of done for a merge. Its `gate` job runs the
 changeset gate, the typecheck, the four static checks and both test layers; its order matters — the
 root tests run *after* the per-plugin installs because two suites resolve packages that exist only
-inside a plugin's own `node_modules`, and the slot check and the kernel preflight for the same reason
-(measured: the preflight reports 15 phantom blockers on a fresh `npm ci` tree, 0 once the plugins are
-installed). The preflight is the only gate here that reads the kernel line itself — a copy below the
+inside a plugin's own `node_modules`, and the slot check, the remote-inject check and the kernel preflight
+for the same reason (measured: the preflight reports 15 phantom blockers on a fresh `npm ci` tree, 0 once the plugins are
+installed). The remote-inject check is the third static gate of the client face: a `remote.<ns>` read
+whose plugin `inject` does not declare it makes Cordis throw and the kernel unmount the whole slot entry
+(a blank settings page with a clean boot log — measured on v0.21.2). The preflight is the only gate here that reads the kernel line itself — a copy below the
 followed line, a symbol that stopped being exported, a retired slot or service id, or an `engines.node`
 floor above the pinned Node; a copy *above* the line is a note, because it means upstream published and
 blocking on it would red every unrelated pull request. Its `smoke` job builds the suite and a real

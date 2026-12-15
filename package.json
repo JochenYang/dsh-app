@@ -16,6 +16,7 @@
     "check:plugins": "node scripts/check-plugin-compat.mjs",
     "check:preflight": "node scripts/kernel-preflight.mjs",
     "check:primitives": "node scripts/check-plugin-primitives.mjs",
+    "check:remote-injects": "node scripts/check-remote-injects.mjs",
     "check:touchpoints": "node scripts/check-touchpoints.mjs",
     "check:touchpoints:gate": "node scripts/check-touchpoints.mjs --check",
     "check:surface": "node scripts/kernel-surface.mjs",

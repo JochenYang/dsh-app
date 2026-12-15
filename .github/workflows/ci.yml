@@ -151,6 +151,15 @@ jobs:
       # and with those absent the check would report registrations as unjudged.
       - name: Slot registrations (static)
         run: npm run check:slots
+      # Remote-namespace injects (static): every `remote.<ns>` / `api.<ns>.m()`
+      # a client half reaches must appear in that plugin's `inject`. Cordis
+      # refuses an undeclared namespace and the kernel unmounts the WHOLE slot
+      # entry, so the symptom is a blank settings page with a clean boot log —
+      # typecheck, check:slots and verify all stay green through it. Measured on
+      # v0.21.2 (the 0.3.0-rc.1 move renamed session.modelCatalog to
+      # models.catalog; the call site moved, the inject list did not).
+      - name: Remote namespace injects (static)
+        run: npm run check:remote-injects
       # Kernel preflight against the installed line: a copy BELOW the followed
       # line (a stale nested copy wins resolution silently, and the runtime
       # assembly refuses a mixed one), a kernel package that stopped exporting a

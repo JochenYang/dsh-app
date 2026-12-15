@@ -144,3 +144,28 @@ CUA 的判定（按 §6.3 口径）：**已加载，开启路径未验证**。�
 - **ModelScope 镜像**：发布触发 run 49272869844 一次 `OK`（21 文件、
   `releases/latest/` 17 个 0.21.1 旧文件清掉），无回填。
 - 仍开放：CUA 开启路径真机点查（§7 ①）、`tar` major 升级（§7 ②）。
+
+## 9 发布后热修（2026-12-15）：供应商管理点开详情白屏
+
+- **症状**（业主报告）：供应商管理里点开任一 provider，整个设置页变白。
+- **复现**（rc.2 运行时 + CDP 驱动真实窗口）：点卡片后 console：
+  `slot entry crashed in 'settings.section': Error: cannot get property "remote.models" without inject`
+  （`plugins/plugin-client-ui/src/client/models-advanced/provider-detail.tsx:196`
+  的 `api.models.catalog()`）。内核卸载整个 slot entry → 设置页整块消失。
+- **根因**：0.3.0-rc.1 换线把实时模型目录从 `session.modelCatalog` 改到 `models.catalog`，
+  调用点（provider-detail 与 store 的类型）改了，但 `plugins/plugin-client-ui/src/client.ts`
+  的 `export const inject` 仍写 `'remote.session'` 而缺 `'remote.models'`。`typecheck`
+  看不见（`ctx.remote` 是合并接口，属性都在）、`check:slots` 看不见（注册解析成功）、
+  `verify`/探针看不见（不驱动这个交互），rc.1/rc.2 两轮真机都只验了启动与其它面。
+- **修法**：`client.ts` inject 把 `'remote.session'` 换 `'remote.models'`（`remote.session` 在本插件已无调用点）；
+  注释说明「未声明命名空间的拒绝落在整个 slot entry 上」。
+- **验证**：`plugin-client-ui` build + typecheck + test 过；重启 dev 窗口复走同一路径，
+  详情页渲染正常（`amaRoot: true`，返回供应商 / 目录内覆盖 / 高级配置 / 保存更改 可见），
+  console 无异常；未修改的 `remote.session` 插件（plugin-effort、plugin-rewind）逐一核对仍在使用，不动。
+- **门禁补齐**：新增 `scripts/check-remote-injects.mjs`（`npm run check:remote-injects`，
+  已接入 ci.yml `gate` 作业、commands/testing/kernel-line-regression 文档）、契约测试
+  `test/remote-injects.test.mjs`（5 项，含把 inject 改回旧值必红的变异与空树 exit 2）；
+  变异实测：改回 `remote.session` → exit 1 点名 `api.models.catalog`，还原 → exit 0（13 reads 全声明）。
+- **发布含义**：`plugin-client-ui` 0.6.9 → 0.7.0（0.6.9 的末位 9 进位，计数器规则），
+  changeset `fix-provider-detail-blank.md`（`shell: none`、`plugin-client-ui`）；
+  suiteVersion 将随版本变化，需新 runtime + 外壳 0.21.3 才能送达已装用户（附件仍待授权后发）。

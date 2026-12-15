@@ -86,13 +86,18 @@ interface MaintenanceTabOwnerProps {
 }
 // END maintenance-tab-slot
 
-// The Advanced Models store talks to the `llm` and `settings` Remote domains
-// directly (provider directory + discovery, settings.mutate), so those nested
-// namespace services must be declared here — Cordis refuses `remote.*` access
-// that is not in this plugin's `inject`.
+// The Advanced Models store talks to the `llm`, `settings`, `credentials` and
+// `models` Remote domains directly (provider directory + discovery,
+// settings.mutate, key status, and the live catalog the detail page reads for
+// its override suggestions), so every nested namespace service must be declared
+// here — Cordis refuses `remote.*` access that is not in this plugin's `inject`,
+// and that refusal lands on the WHOLE settings.section entry (the kernel unmounts
+// it), which is what a blank settings page looks like. `remote.models` replaced
+// `remote.session` with the 0.3.0 line move: the catalog left the session
+// controller (`session.modelCatalog` is no longer answered).
 export const inject = [
   'theme', 'slots', 'locale', 'remote', 'remote.llm', 'remote.settings', 'remote.credentials',
-  'remote.session', 'configForms', 'settingsSchema',
+  'remote.models', 'configForms', 'settingsSchema',
 ]
 
 export const BRAND_THEME_ID = 'dsh-app-brand'

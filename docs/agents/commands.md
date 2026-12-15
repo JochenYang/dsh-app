@@ -96,6 +96,7 @@ npm run check:graph           # plugin-graph + suite-roster rules
 npm run check:preflight       # kernel-line preflight (also a CI step, after the plugin installs)
 npm run check:suites          # the five roster copies agree (--check form: check:suites:gate)
 npm run check:slots           # every ctx.slots id a client half names still exists in the line
+npm run check:remote-injects  # every remote.<ns> a client half reads is in its plugin's inject
 npm run check:surface         # kernel-surface report
 npm run check:touchpoints     # the seven pre-flight contact-surface scans (--check form gates)
 ```

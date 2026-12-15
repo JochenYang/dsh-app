@@ -200,6 +200,24 @@ npm run check:slots
 `plugins/plugin-sidebar/src/client/views.tsx` 用的是 `ctx.slots.inject(name, () => ctx.slots.register(...))`
 惯用法，这是当前线要求的写法，改动时不要退回裸 `register`。
 
+### 2.2.3 Remote 命名空间的注入声明（已有）
+
+`ctx.remote.<ns>` 受 Cordis 的 `inject` 门控：客户端插件读了未在自身 `inject` 里声明的命名空间，
+调用当场抛 `cannot get property "remote.<ns>" without inject`，内核随即卸载**整个 slot entry**——
+症状是设置页整块变白而启动日志干净，`typecheck`、`check:slots`、`verify` 全绿。
+0.3.0-rc.1 换线时把实时模型目录从 `session.modelCatalog` 改名成 `models.catalog`，调用点改了而
+`plugin-client-ui` 的 `inject` 仍写着 `remote.session`，2026-12-15 在 v0.21.2 上实测为
+`slot entry crashed in 'settings.section'`。
+
+```sh
+npm run check:remote-injects
+```
+
+`scripts/check-remote-injects.mjs` 读每个插件客户端半（`src/client.ts` + `src/client/**`）里的
+`remote.<ns>` / `ctx.remote.<ns>` / `api.<ns>.<method>(` 访问，与该插件 `inject` 声明的
+`remote.<ns>` 比对；局部 `const remote = ctx.remote.<ns>` 绑定与 `inject` 声明自身不计。
+契约测试在 `test/remote-injects.test.mjs`（改回旧 inject 必红）。
+
 ### 2.3 新增面是否该用（已有）
 
 2.1 只查“我导入的名字还在吗”，看不见另一半：**这条线新增了什么是我们本该用的**。
