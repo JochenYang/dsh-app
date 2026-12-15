@@ -8,6 +8,14 @@ DSH APP 的版本变更记录。每个版本只记录相对**上一发布版**�
 
 双语条目对齐维护：`### 中文` / `### English` 子节条目一一对应、顺序一致，新条目加在列表顶部。
 
+## [v0.21.3] - 2026-12-15
+
+### 中文
+- 供应商管理：点开任一 provider 不再让设置页整页变白——打开详情时读取实时模型目录的命名空间已随 0.3.0 内核线从 `session` 迁到 `models`，插件注入声明没跟上，内核因此卸载了整个设置区。
+
+### English
+- Provider management: opening a provider no longer blanks the whole settings page — the live model catalog read by the detail page moved from the `session` namespace to `models` with the 0.3.0 kernel line, and the plugin's inject declaration had not followed, so the kernel unmounted the whole settings section.
+
 ## [v0.21.2] - 2026-12-14
 
 ### 中文
