@@ -8,6 +8,14 @@ DSH APP 的版本变更记录。每个版本只记录相对**上一发布版**�
 
 双语条目对齐维护：`### 中文` / `### English` 子节条目一一对应、顺序一致，新条目加在列表顶部。
 
+## [v0.21.4] - 2026-12-15
+
+### 中文
+- 撤回插件：用户消息下方悬停时显示的撤回图标恢复——0.3.0 内核给消息气泡加了第二个子插槽，包装层的注入声明没跟上，组件一渲染就崩溃并被插槽系统撤下，消息还在但图标消失。
+
+### English
+- Rewind plugin: the recall icon under a user message is back — the 0.3.0 kernel gave the message bubble a second child slot and the wrapper's inject declaration had not followed, so the component threw on first render and was retired by the slot system, leaving the messages but no icon.
+
 ## [v0.21.3] - 2026-12-15
 
 ### 中文
