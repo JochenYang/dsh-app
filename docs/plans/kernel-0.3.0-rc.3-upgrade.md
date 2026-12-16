@@ -1,6 +1,6 @@
 # 内核线 0.3.0-rc.2 → 0.3.0-rc.3：换线执行记录
 
-- Status: active（**预检与差分已完成 2026-12-16；升线改动进行中**）
+- Status: done（**2026-12-16 已发布：runtime-0.3.0-rc.3 + 外壳 v0.21.5**，见 §8）
 - Plan date: 2026-12-16
 - 上游：`dsh-v0.3.0-rc.3`（2026-12-16T08:22Z，GitHub 预发）；npm `latest` 与 `next` 均已指向 0.3.0-rc.3
 - 流程判据：[`../agents/kernel-line-regression.md`](../agents/kernel-line-regression.md)
@@ -96,7 +96,7 @@ CUA 的判定：**已加载且默认启用**（`ui-cua` 开关默认 true，原�
   用户可在 插件页 → Computer use 关闭。渲染器可获得屏幕预览/指针动画（本壳的
   `sharedTexture` 由 desktop-host 提供，frames 通道只在有该服务时可用）。安全面按
   rc.2 guard 报告的口径：启用后的原生 helper 能力面依赖用户逐次审批。
-- 发布仍是 runtime 先行、外壳随后（patch 0.21.5）。
+- 发布仍是 runtime 先行、外壳随后（本次实际发布 patch 0.21.5，见 §8）。
 
 ## 7 产品层决定（业主可推翻）
 
@@ -105,3 +105,23 @@ CUA 的判定：**已加载且默认启用**（`ui-cua` 开关默认 true，原�
   交互卡片悬停/聚焦停表）作为护栏；桌面壳不另加 overlay 关闭。用户可在 插件页 → Computer use
   关闭。若真机发现默认启用导致首启交互异常（首次提示卡死、激活失败、设置页异常），回退为
   overlay 设 `ui-cua` `config.enabled: false` 并记在此。
+
+## 8 发布记录 `[实测 2026-12-16]`
+
+提交：`d1713fe` 换线（含 changeset 片段）、`71fbc20` 版本与 changelog；
+`main` 与 `v0.21.5` 已推送，推送后的 CI 49817628589 全绿。独立审查
+（reviewer）approve-with-comments，无 P0–P2，P3 为 lock 漂移记录与账本版本预期两条备注。
+
+- **runtime 先发**（run 49818843457，workflow_dispatch）：首 attempt 的
+  macOS arm64 cell 因 GitHub 托管 runner 未分配到被 cancelled（「not acquired by
+  Runner of type hosted」），`gh run rerun --failed` 的 attempt 2 补跑成功。六 cell +
+  `mirror-runtime` 全绿，`app` 按设计 skipped。六份 manifest 均
+  `dshVersion 0.3.0-rc.3`、`suiteVersion ca6a272b`；六份 office 载荷齐
+  （win/mac `0.2.5-py3.12.14`、linux `0.2.5`）；release 保持 prerelease。
+- **外壳随后**（tag `v0.21.5` → run 49830908268）：四 app cell 全绿，runtime 按设计跳过；
+  每 cell 日志打印 `bundled kernel: dsh-runtime-<cell>-0.3.0-rc.3.tgz` 且 manifest 目标匹配。
+  draft 21 资产；`gen-release-notes.mjs v0.21.5` 双语 notes 发布（`gh release edit` 两次
+  遇网络超时，改用 REST API PATCH 带 notes 发布成功）。
+- **ModelScope 镜像**：发布触发 run 49833431151 `OK`（21 文件、`releases/latest/`
+  17 个 0.21.4 旧文件清掉）。
+- 仍开放：CUA 首次使用提示与逐应用审批的交互路径真机点查（§5）、`tar` major 升级（rc.2 §7 ②）。
