@@ -8,6 +8,14 @@ DSH APP 的版本变更记录。每个版本只记录相对**上一发布版**�
 
 双语条目对齐维护：`### 中文` / `### English` 子节条目一一对应、顺序一致，新条目加在列表顶部。
 
+## [v0.21.5] - 2026-12-16
+
+### 中文
+- 内核跟随 0.3.0-rc.3：自动电脑操作（Computer Use）默认启用（可在插件页关闭，带首次使用提示与逐应用审批）；聊天模式的工具集与 CUA 投屏/指针等上游修复随行。
+
+### English
+- Kernel follows 0.3.0-rc.3: Computer Use is enabled by default (togglable from the Plugins page, with a first-use notice and per-app approval); the chat-mode tool-set and CUA screen-cast/pointer fixes ship with it.
+
 ## [v0.21.4] - 2026-12-15
 
 ### 中文
