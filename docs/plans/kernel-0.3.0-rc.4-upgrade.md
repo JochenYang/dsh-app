@@ -1,6 +1,6 @@
 # 内核线 0.3.0-rc.3 → 0.3.0-rc.4：换线执行记录
 
-- Status: active（**升线、门禁与真机验证已完成 2026-12-17；待 runtime / 外壳发布**）
+- Status: done（**2026-12-18 已发布：runtime-0.3.0-rc.4 + 外壳 v0.21.6**，见 §8）
 - Plan date: 2026-12-17
 - 上游：`dsh-v0.3.0-rc.4`（2026-12-17T11:51Z，GitHub 预发）；npm 逐包滚动发布，主包最后到（见 K1）
 - 流程判据：[`../agents/kernel-line-regression.md`](../agents/kernel-line-regression.md)
@@ -106,3 +106,22 @@ manifest: dshVersion 0.3.0-rc.4, suiteVersion ca6a272b（与 rc.3 相同：无�
   或把两处注释都改成如实说明回退。
 - **残余低概率风险**：macOS / Linux 的 electron-updater 端到端下载未在真机验证（本轮只验了发现这一步，
   且用的是真实 feed 与频道文件）。
+
+## 8 发布记录 `[实测 2026-12-18]`
+
+提交：`03cdfd2` 换线（含 changeset 片段）、`79354bd` 版本与 changelog；`main` 与 `v0.21.6` 已推送，
+推送后的 CI 50068490480 全绿。两轮独立审查均 approve-with-comments（首轮两条 P2 已按 §3 K3 与 §1 的记录改正）。
+
+- **runtime 先发**（run 50069418824，workflow_dispatch）：macOS arm64 cell 连续出问题——attempt 1、2
+  因 GitHub 托管 runner 未分配被 cancelled（步骤数 0），attempt 3 拿到 runner 后在「Build suite plugins」
+  跑了 49 分钟时 **runner 与服务器失联**（注解：`The hosted runner lost communication with the server`，
+  并附该机型容量紧张的提示）。其余五个 cell 首轮即成功。业主当夜要求停止监控，次日 `gh run rerun --failed`
+  的 attempt 4 立刻分到 runner，约 15 分钟跑完。六 cell + `mirror-runtime` 全绿，`app` 按设计 skipped。
+  六份 manifest 均 `dshVersion 0.3.0-rc.4`、`suiteVersion ca6a272b`；六份 office 载荷齐
+  （win/mac `0.2.5-py3.12.14`、linux `0.2.5` + `linux-<arch>-glibc`）；六份 runtime tgz 与 12 个 sha512
+  sidecar、六份 layers、六份 suite 层；release 保持 prerelease。
+- **外壳随后**（tag `v0.21.6` → run 50203784336）：四 app cell 全绿，runtime 按设计跳过；每 cell 打印
+  `bundled kernel: dsh-runtime-<cell>-0.3.0-rc.4.tgz` 且 manifest 目标匹配。draft 21 资产，
+  `gen-release-notes.mjs v0.21.6` 双语 notes 以 `--notes-file` 发布。
+- **ModelScope 镜像**：发布触发 run 50204934538 一次 `OK`（21 文件、`releases/latest/` 17 个 0.21.5 旧文件清掉）。
+- 仍开放：§7 的三项（更新发现检查落成测试、`build-runtime` 镜像校验回退的注释与行为、macOS/Linux 端到端下载）。
