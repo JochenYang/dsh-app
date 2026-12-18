@@ -8,6 +8,14 @@ DSH APP 的版本变更记录。每个版本只记录相对**上一发布版**�
 
 双语条目对齐维护：`### 中文` / `### English` 子节条目一一对应、顺序一致，新条目加在列表顶部。
 
+## [v0.21.6] - 2026-12-18
+
+### 中文
+- 内核跟随 0.3.0-rc.4：Bash 工具执行时支持省略 `description` 参数直接运行命令。
+
+### English
+- Kernel follows 0.3.0-rc.4: the Bash tool runs a command directly when `description` is omitted at execution time.
+
 ## [v0.21.5] - 2026-12-16
 
 ### 中文
