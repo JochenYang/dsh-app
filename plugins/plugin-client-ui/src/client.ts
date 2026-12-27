@@ -95,9 +95,11 @@ interface MaintenanceTabOwnerProps {
 // it), which is what a blank settings page looks like. `remote.models` replaced
 // `remote.session` with the 0.3.0 line move: the catalog left the session
 // controller (`session.modelCatalog` is no longer answered).
+// Since the 0.4.0 line the associated namespace keys use `:` (`remote:models`), as cordis
+// 4.3 resolves associated child services with `:`.
 export const inject = [
-  'theme', 'slots', 'locale', 'remote', 'remote.llm', 'remote.settings', 'remote.credentials',
-  'remote.models', 'configForms', 'settingsSchema',
+  'theme', 'slots', 'locale', 'remote', 'remote:llm', 'remote:settings', 'remote:credentials',
+  'remote:models', 'configForms', 'settingsSchema',
 ]
 
 export const BRAND_THEME_ID = 'dsh-app-brand'

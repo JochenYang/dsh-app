@@ -73,14 +73,15 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
  * labels are read from is registered by the model-selection package, which is
  * why it is also listed in this package's `dsh.client.inject`.
  *
- * `remote` and `remote.session` are here for a call this plugin does not make
+ * `remote` and `remote:session` are here for a call this plugin does not make
  * itself: `directoryFor` builds a session's directory from `ctx.remote.session`,
  * and cordis attributes that access to the CALLER — so without these two the
- * first call for a session throws `cannot get property "remote.session" without
+ * first call for a session throws `cannot get property "remote:session" without
  * inject` and the track is missing until some other consumer has created that
  * directory. The official seat declares the same pair for the same reason.
+ * The associated namespace key uses `:` since the 0.4.0 line (cordis 4.3).
  */
-export const inject = ['slots', 'locale', 'modelDirectories', 'remote', 'remote.session']
+export const inject = ['slots', 'locale', 'modelDirectories', 'remote', 'remote:session']
 
 /** Locale namespace of the OFFICIAL model menu, whose row labels we match against. */
 const OFFICIAL_NS = 'model'

@@ -59,7 +59,7 @@ import { SearchNoteMemory, searchNote } from './grep-note.ts'
 import { buildPrefetchPack } from './prefetch.ts'
 import { SWITCH_ENV, switchIsOn } from './switches.ts'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'dsh-app-codegraph': { kind: 'dsh-app-codegraph' }
   }

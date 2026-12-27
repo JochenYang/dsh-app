@@ -163,7 +163,9 @@ export function apply(ctx: Context): void {
     // cancel the turn family, subagent descendants, owned jobs and schedules
     // through the same paths the user's stop buttons use. Fire-and-return by
     // design, which is why the route polls `activity` afterwards (`./stop.ts`).
-    stopSession: id => ctx.parallel('workspace/session-stop', { sessionId: SessionId(id) }),
+    // The payload is `{ sessionIds }` since the 0.4.0 line (`SessionStopRequest`);
+    // the stop seam still dispatches one id per call here.
+    stopSession: id => ctx.parallel('workspace/session-stop', { sessionIds: [SessionId(id)] }),
     // `ctx.subagents`' descendant walk, for the session's whole subagent tree: a
     // PUBLIC method (`SubagentRuntime.listDescendants`,
     // `@deepseek-ai/dsh-subagent/lib/types/index.d.ts:245`), handed over as a plain

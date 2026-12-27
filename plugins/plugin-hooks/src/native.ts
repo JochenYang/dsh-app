@@ -32,7 +32,7 @@ import type { HooksMountStatus, HostText } from './wire.ts'
 // The session log's V4 admission refuses the retired generic `plugin` kind:
 // every producer owns its own `kind` (packages/llm/llm/src/message.ts,
 // "there is no shared catch-all `plugin` kind"), so this runtime declares one.
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'dsh-app-native-hooks': { kind: 'dsh-app-native-hooks' } & ContextFormed
   }

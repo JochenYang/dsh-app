@@ -54,7 +54,7 @@ import { MAX_ANCHORS, previewText, REWIND_SOURCE_KIND, type RewindAnchor } from 
 // The session log's V4 admission refuses the retired generic `plugin` source
 // kind, so every producer declares its own. This one marks the recall
 // placeholder, which is why the client can tell it apart from a real prompt.
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     // The literal is required here: a `declare module` interface member cannot be
     // a computed key. `wire.REWIND_SOURCE_KIND` holds the same string and is what

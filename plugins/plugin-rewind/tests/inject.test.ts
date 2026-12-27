@@ -3,7 +3,7 @@
  *
  * cordis answers a service property access ONLY when the service is named in the
  * plugin's `inject`; reading an undeclared one throws
- * `cannot get property "remote.commands" without inject`. That failure is
+ * `cannot get property "remote:commands" without inject`. That failure is
  * invisible to a type check and to a registration-only smoke test — the plugin
  * activates, the popup opens, and every pick then throws at click time. The
  * declaration is compared with the reads below, on the source — `apply` cannot
@@ -26,10 +26,10 @@ function declaredInject(): string[] {
   return [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1])
 }
 
-test('the dotted sub-service is declared too, as the kernel names it', () => {
-  // The error text names `remote.commands`, and the kernel's own ui-commands
-  // declares both forms.
-  assert.ok(declaredInject().includes('remote.commands'))
+test('the colon sub-service is declared too, as the kernel names it', () => {
+  // The error text names `remote:commands` since the 0.4.0 line, and the kernel's
+  // own ui-commands declares the colon form.
+  assert.ok(declaredInject().includes('remote:commands'))
 })
 
 test('slots and locale stay declared', () => {

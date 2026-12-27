@@ -57,7 +57,7 @@ const REMOTE_READ_RE = /\b(?:ctx\.)?remote\.([A-Za-z_$][\w$]*)/gu
  * literal entry or the declaration itself, so a real `ctx.remote.x` call on the
  * same line as an unrelated list is still judged.
  */
-const INJECT_DECLARATION_RE = /^\s*(?:export\s+)?const\s+inject\s*=|^\s*['"]remote(?:\.[\w$]+)?['"]\s*,?\s*$/u
+const INJECT_DECLARATION_RE = /^\s*(?:export\s+)?const\s+inject\s*=|^\s*['"]remote(?:[.:][\w$]+)?['"]\s*,?\s*$/u
 /**
  * A LOCAL binding named `remote` that is really `ctx.remote.<ns>` (plugin-rewind
  * does this to narrow a cast): `const remote = (ctx.get('remote') as …).commands`.
@@ -130,7 +130,10 @@ function declaredNamespaces(text) {
   }
   for (const match of listText.matchAll(/['"]([^'"]+)['"]/gu)) {
     const spec = match[1]
-    if (spec.startsWith('remote.')) declared.add(spec.slice('remote.'.length))
+    // Associated namespace keys are written `remote:<ns>` since the 0.4.0 line
+    // (cordis 4.3); the dotted spelling is still read so a pre-move tree judges.
+    if (spec.startsWith('remote:')) declared.add(spec.slice('remote:'.length))
+    else if (spec.startsWith('remote.')) declared.add(spec.slice('remote.'.length))
     else if (spec === 'remote') declared.add('')
   }
   return declared

@@ -1072,7 +1072,7 @@ export function GitTab(props: GitTabProps): ReactNode {
   ) : null
 
   return (
-    <div className="dshAsbGit" data-conversation-composer-overlay="">
+    <div className="dshAsbGit">
       <style>{GIT_CSS}</style>
       {cwd !== undefined ? (
         <div className="dshAsbGit-top">
@@ -1182,7 +1182,7 @@ const GIT_CSS = `
    layer-1 black there (light theme keeps the token default). */
 :root { --dshapp-overlay: var(--dsw-alias-bg-overlay, #fff); }
 body[data-ds-dark-theme] { --dshapp-overlay: var(--dsw-alias-bg-layer-1); }
-.dshAsbGit { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; min-height: 0; flex: 1 1 auto; width: 100%; box-sizing: border-box; overflow: hidden; }
+.dshAsbGit { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; z-index: 1; flex: 1 1 0; min-height: 0; margin-block: 1px calc(-1 * var(--dsh-composer-height, 152px)); width: 100%; box-sizing: border-box; overflow: hidden; }
 /* Take the pane over while the Git view is mounted, the same way the code-graph
    view does it: the composer belongs to the conversation shell, so a view that
    wants the whole pane says so with a has-rule keyed on its own root class.

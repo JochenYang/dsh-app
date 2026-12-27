@@ -403,7 +403,7 @@ function registerPdfTools(ctx: Context): () => void {
         // the source must exist as an in-workspace regular file, and the target
         // must be an in-workspace write the caller may create — and may replace
         // only when it said so.
-        await existingWorkspaceFile(workspace.root, relative, 'file_path')
+        const source = await existingWorkspaceFile(workspace.root, relative, 'file_path')
         const target = await exportTarget(
           workspace.root,
           pdfFileRelative(outputFile, 'output_file'),
@@ -425,7 +425,8 @@ function registerPdfTools(ctx: Context): () => void {
         // the preview uses), so versioning, size ceilings, caching and the
         // conversion queue stay in one place.
         const rendered = await service.render(
-          { sessionId, workspaceRoot: workspace.root }, relative, 'foreground', exec.signal,
+          { sessionId, roots: [{ host: { kind: 'local' }, rootDir: workspace.root }] },
+          source, 'foreground', exec.signal,
         )
         // 0.1.7 hands back the converted document as BYTES (`RenderedDocumentBytes
         // extends WorkspaceFileBytes`), not the base64 string this call used to

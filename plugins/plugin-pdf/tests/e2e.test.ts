@@ -18,6 +18,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -57,7 +58,7 @@ interface FakeHost {
 
 /** One `officeKit.render` call, captured for assertions. */
 interface FakeRenderCall {
-  scope: { sessionId: string, workspaceRoot: string }
+  scope: { sessionId: string, roots: readonly { host: { kind: 'local' }, rootDir: string }[] }
   path: string
   priority: string
   aborted: boolean
@@ -644,8 +645,11 @@ test('e2e: office_to_pdf converts through the host service and reports honestly'
     //    carries the identity of what was written.
     const exported = await convert.execute({ file_path: 'deck.pptx', output_file: 'out/deck.pdf' }, exec)
     assert.equal(exported.status, 'exported', `convert must export: ${String(exported.issuesText)}`)
+    // `existingWorkspaceFile` canonicalizes through `fs/promises.realpath`; on
+    // Windows that is the native long-name spelling, so compare against the same API.
+    const sourcePath = await realpath(join(root, 'deck.pptx'))
     assert.deepEqual(office.calls.map(call => [call.scope, call.path, call.priority]), [
-      [{ sessionId: 'session-9', workspaceRoot: root }, 'deck.pptx', 'foreground'],
+      [{ sessionId: 'session-9', roots: [{ host: { kind: 'local' }, rootDir: root }] }, sourcePath, 'foreground'],
     ])
     const written = readFileSync(join(root, 'out', 'deck.pdf'))
     assert.equal(written.toString('latin1'), pdf.toString('latin1'))

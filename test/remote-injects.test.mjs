@@ -76,7 +76,7 @@ test('dropping a namespace from inject fails the check', async () => {
   try {
     const file = join(dir, CLIENT_UI)
     const original = readFileSync(file, 'utf8')
-    const mutated = original.replace("'remote.models', 'configForms'", "'remote.session', 'configForms'")
+    const mutated = original.replace("'remote:models', 'configForms'", "'remote:session', 'configForms'")
     assert.notEqual(mutated, original, 'the fixture no longer declares remote.models the way this mutation expects')
     writeFileSync(file, mutated)
 

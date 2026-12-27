@@ -56,7 +56,7 @@ import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 // The session log's V4 admission refuses the retired generic `plugin` kind:
 // every producer owns its own `kind` (packages/llm/llm/src/message.ts, "there
 // is no shared catch-all `plugin` kind"), so this plugin declares one.
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'dsh-app-swarm': { kind: 'dsh-app-swarm' } & ContextFormed
   }

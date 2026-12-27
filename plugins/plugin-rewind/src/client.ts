@@ -130,13 +130,13 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
  *
  * `remote` and `sessions` are load-bearing: cordis answers a service property
  * access ONLY when the service is declared here, and reading an undeclared one
- * throws `cannot get property "remote.commands" without inject`. The command
+ * throws `cannot get property "remote:commands" without inject`. The command
  * call path goes through `ctx.remote.commands`, so omitting it makes every
  * recall fail at click time while registration still looks healthy. The
- * sub-service is declared in its dotted form as well, which is how the kernel's
- * own `ui-commands` names it.
+ * sub-service is declared in its colon form as well (`remote:commands`), which
+ * is how the kernel's own `ui-commands` names it since the 0.4.0 line.
  */
-export const inject = ['slots', 'locale', 'sessions', 'uiSession', 'remote', 'remote.commands']
+export const inject = ['slots', 'locale', 'sessions', 'uiSession', 'remote', 'remote:commands']
 
 /**
  * Locale namespace of the built-in chat UI.

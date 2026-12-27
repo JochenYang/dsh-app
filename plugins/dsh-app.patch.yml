@@ -362,6 +362,12 @@
 # 'never' to 'first-search' (the sqlite handle is created lazily on the first
 # search, so startup stays quiet).
 #
+# Since the 0.4.0 line the sidebar's own search reads ctx.sessionSearch
+# (the new session-search-sqlite row, shipped by the base/web-app bundles),
+# while this suite's archives /search route still reads ctx.sessionQuery
+# (plugin-archives/src/routes.ts), so the override stays: under the bundles'
+# openAt: never that index refuses every full-text call.
+#
 # The agent-side tools stay unmounted HERE, and the reason is not a missing
 # package: `@deepseek-ai/dsh-tool-session-query` IS in the runtime tree on both
 # 0.2.2-rc.1 and 0.2.2-rc.2 (`dsh` → `dsh-experimental-session-search` →
