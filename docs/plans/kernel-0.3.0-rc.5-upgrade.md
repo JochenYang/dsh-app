@@ -1,6 +1,6 @@
 # 内核线 0.3.0-rc.4 → 0.3.0-rc.5：换线执行记录
 
-- Status: done（**本地适配与验证完成；未发布 runtime / 外壳**）
+- Status: done（**2026-12-27 随 v0.21.7 发布：runtime-0.4.0-rc.1 + 外壳 v0.21.7**；本线在 rc.1 换线时一并折叠进 v0.21.7，见 kernel-0.4.0-rc.1-upgrade.md §7）
 - Plan date: 2026-12-23
 - 上游：`dsh-v0.3.0-rc.5`（GitHub 预发，`42235f12`）
 - 流程判据：[`../agents/kernel-line-regression.md`](../agents/kernel-line-regression.md)
@@ -89,7 +89,7 @@ manifest: dshVersion 0.3.0-rc.5, suiteVersion ca6a272b（与 rc.4 相同：无�
 - 办公载荷不变（kit 0.2.5）。
 - 用户可见变化：PowerShell 工具在模型省略 `description` 时也能执行；前台命令超时转为后台任务后，
   界面显示「命令已转后台、暂无退出码」的通用输出而非伪造退出状态（两者均为上游内核包行为，随线生效）。
-- 发布仍按 runtime 先行、外壳随后；本轮**未执行发布**（未提交、未打 tag、未 dispatch）。
+- 发布：本线记录提交为 `8f17711`；其后随 0.4.0-rc.1 换线以 runtime-0.4.0-rc.1 + 外壳 v0.21.7 发布（详见 `kernel-0.4.0-rc.1-upgrade.md` §7）。
 
 ## 7 后续项（本轮不顺手做）
 

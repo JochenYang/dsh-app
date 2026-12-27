@@ -1,6 +1,6 @@
 # 内核线 0.3.0-rc.5 → 0.4.0-rc.1：换线执行记录
 
-- Status: done（**本地适配与验证完成；未发布 runtime / 外壳**）
+- Status: done（**2026-12-27 已发布：runtime-0.4.0-rc.1 + 外壳 v0.21.7**，见 §7）
 - Plan date: 2026-12-27
 - 上游：`dsh-v0.4.0-rc.1`（tag `a27af8b2`，2026-12-23 21:11 +0800 之后的 next 线）
 - 前序预适配：[\`kernel-0.4.0-alpha.1-preflight.md\`](kernel-0.4.0-alpha.1-preflight.md)（superseded）
@@ -77,10 +77,31 @@ runtime/manifest.json: dshVersion 0.4.0-rc.1, suiteVersion 5c57f5f9, channel bet
 
 - `suiteVersion 5c57f5f9`（9 个插件抬版本），采纳键 `0.4.0-rc.1+5c57f5f9`。
 - 用户可见：内核跟到 0.4.0-rc.1（辅助模型、workspace 多目录、pi-ai 1.11、CUA 键盘鼠标/默认系统输入、侧栏 CodeMirror 预览等上游功能随之到来）；本轮自身修复了新内核上 cordis 关联键、归档停止事件、Git 视图浮层、PDF 转换授权范围、命令面板类型与模型菜单注入键的兼容。
-- 未提交、未打 tag、未发布 runtime/外壳（按用户未要求提交）。
+- 已提交并发布（见 §7）：`74d1543` 换线、`47c6524` v0.21.7 发布。
 
 ## 6 已知未做 / 风险
 
 - 未在本轮（0.4.0-rc.1）上真机验证 macOS/Linux 端到端更新；本机只有 win32-x64 产物。
 - alpha.1 预适配文档 §4 中的风险项在 rc.1 上部分仍待观察：workspace/schedule 存储 v3 单向迁移后的回滚策略、`.credentials.yaml` 无效时启动硬失败的恢复界面、plugin-effort 的模型菜单 DOM 记号在真机菜单的视觉核验（探针未覆盖，本轮未跑 `probe-effort-hover`/CDP 菜单）、plugin-rewind 新 compaction checkpoint 格式的边界用例（本轮插件测试全绿，但未单独驱动新 checkpoint 夹具）。
 - `plugin-pdf` e2e 路径断言用 `fs/promises.realpath` 对齐实现；Windows 短路径名（`ADMINI~1`）在旧断言上曾红过一次（K1）。
+
+## 7 发布记录 `[实测 2026-12-27]`
+
+提交：`74d1543` 换线（含 changeset 片段）、`47c6524` 版本与 changelog；`main` 与 `v0.21.7` 已推送。
+换线提交的 CI run 52052307718 全绿（typecheck+plugins+tests 3m30s、suite smoke probe 3m59s），
+随后才 dispatch runtime；发布提交的 main CI run 52054963697 同样全绿。
+
+- **runtime 先发**（run 52052887881，workflow_dispatch on main，19m2s）：resolve 25s；六个 runtime cell 全绿
+  （ubuntu-arm 4m45s、ubuntu-x64 5m31s、macos-arm64 12m33s、windows-arm64 15m56s、macos-x64 18m2s、
+  windows-x64 18m8s），`mirror runtime to ModelScope` 11s 成功；`prepare-release`/app 按设计 skipped。
+  `runtime-0.4.0-rc.1` release：`draft=false`、`prerelease=true`、78 资产；六份 manifest 均
+  `dshVersion 0.4.0-rc.1`、`suiteVersion 5c57f5f9`、`node 24.22.3`；六份 office 载荷（tgz + sha512 + json）齐。
+- **外壳随后**（tag `v0.21.7` → run 52054969958）：resolve 31s、prepare-release 6s、四 app cell 全绿
+  （ubuntu-arm 1m10s、ubuntu-x64 2m0s、windows-x64 3m30s、macos-x64 5m34s）；runtime cell 与 runtime 镜像按设计
+  skipped（复用了已发布的 runtime-0.4.0-rc.1）。draft 21 资产；`node scripts/gen-release-notes.mjs v0.21.7`
+  生成双语 notes 后以 `gh release edit v0.21.7 --draft=false --notes-file release-notes.md` 发布；
+  `v0.21.7` 已是 Latest、非 prerelease、21 资产、notes 非空。
+- **ModelScope 镜像**：发布触发的 publish-mirror run 52055678181 一次成功（modelscope mirror 1m7s）；runtime 的
+  publish-mirror run 52054807380 成功。
+- 仍开放：§6 三项真机风险（macOS/Linux 端到端、store v3 回滚策略、凭据启动失败恢复与模型菜单真机视觉核验）。
+
