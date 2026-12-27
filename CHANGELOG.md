@@ -8,6 +8,16 @@ DSH APP 的版本变更记录。每个版本只记录相对**上一发布版**�
 
 双语条目对齐维护：`### 中文` / `### English` 子节条目一一对应、顺序一致，新条目加在列表顶部。
 
+## [v0.21.7] - 2026-12-27
+
+### 中文
+- 内核跟随 0.3.0-rc.5：PowerShell 工具执行时支持省略 `description`，超时转后台的前台命令结果显示为通用输出而非推断退出码。
+- 内核跟随 0.4.0-rc.1：归档删除的停止事件、侧边栏 Git 视图覆盖层、PDF 转换的文件授权范围、模型菜单与命令面板的注入键、LLM 类型声明路径与测试名单已适配新内核。
+
+### English
+- Kernel follows 0.3.0-rc.5: the PowerShell tool accepts an omitted `description`, and a foreground command moved to a background job after its timeout shows generic output instead of an inferred exit status.
+- Kernel follows 0.4.0-rc.1: the archive stop event, the sidebar Git view overlay, the PDF conversion file scope, the model menu and command panel inject keys, the LLM type declaration path and the test roster are adapted to the new kernel.
+
 ## [v0.21.6] - 2026-12-18
 
 ### 中文
