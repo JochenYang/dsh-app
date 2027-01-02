@@ -236,6 +236,32 @@ Rebuild note: the D: drive on the maintainer's machine rejects writes from
 electron-builder's bundled 7za and makensis, so local verification builds must
 pass `-c.directories.output=<C: path>`.
 
+### 1.1 How the release workflow builds a runtime
+
+`release.yml` runs four stages for a runtime (`workflow_dispatch`, or a tag push
+whose `resolve` found the published set missing or stale):
+
+| stage | runner | what it does |
+|---|---|---|
+| `resolve` | ubuntu | pins the dsh version, decides whether the matrix can be skipped |
+| `prebuild` | ubuntu | the platform-independent work, ONCE: installs, builds and gates the twenty suite plugins; packs the private desktop host from the line's tag (`build-runtime.mjs --pack-host`); both leave as one workflow artifact |
+| `runtime` (6 cells) | one per platform/arch | the platform's own parts: the Node binary, the primary runtime (win/mac) smoked ALONGSIDE the build, the runtime closure's native packages, the office payload, the tarball — then attaches the tgz, its sidecar, the manifest and the payload to the release |
+| `layers` (6 jobs) | ubuntu | downloads each cell's tgz, splits it into the client's cacheable layers, attaches and prunes them; `mirror-runtime` waits here |
+
+Why it is cut this way (v0.21.7's runtime run, 52052887881 — 19 min wall-clock, 75.5
+runner-minutes, 31 of them macOS): every cell used to do the platform-independent
+work too, and twice over for the plugins — `Build suite plugins` (159 s on the
+Windows x64 cell, 212 s on the macOS one) and then the same build and type check
+again inside `build-runtime.mjs` (70 s / 120 s) — plus a harness clone and a host
+build (79 s / 94 s), plus the layer split, which is two extractions of ~25 000
+files in pure-JS tar and cost 378 s on Windows and 154 s on macOS against 39 s on
+ubuntu. The cells now take `plugins/<name>/lib` and the host tarball as
+`DSH_APP_SUITE_PREBUILT=1` + `DSH_APP_HOST_PACKAGE`: `build-runtime.mjs` skips the
+type gate and the build on that path and still runs its import gate, its output
+gate and the packed host's version assertion. Locally nothing changes — a plain
+`node scripts/build-runtime.mjs <platform> <arch>` still builds and checks
+everything itself.
+
 ## 2. Building the office payload
 
 Why the engine is a separate artifact, where it lands on disk, why the runtime keeps a loader shim at
@@ -406,7 +432,8 @@ shell update.
 7. **Runtime-only release**: run `npm run check:plugins -- --kernel <runtime.tgz>
    --home <the DSH_HOME, the directory holding profiles/>` first (it is not the
    profile directory itself; no `--home` → temp DSH_HOME). A separate
-   `mirror-runtime` job waits for all six runtime cells and then verifies each
+   `mirror-runtime` job waits for all six runtime cells and the six `layers`
+   jobs, then verifies each
    cell's manifest, sha512 sidecar, layer index and office payload against what
    the tree just built before queueing the ModelScope mirror — every name on a
    runtime release is reused by a rebuild, so only content can tell this run's

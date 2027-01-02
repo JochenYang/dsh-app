@@ -218,9 +218,114 @@ jobs:
           echo "$TAG already complete for suite $SUITE_VERSION; skipping runtime matrix" >&2
           echo "skip_runtime=true" >> "$GITHUB_OUTPUT"
 
+  # Everything a runtime cell does that does not depend on the platform, done
+  # ONCE per run instead of six times.
+  #
+  # Measured on the v0.21.7 runtime run (52052887881): each cell installed,
+  # built and gated the twenty suite plugins in its own step and then built and
+  # type-checked them AGAIN inside build-runtime.mjs (229 s on the Windows x64
+  # cell, 332 s on the macOS one), and each cell cloned the harness repository
+  # and built the private desktop host from it (79–94 s). None of that differs
+  # between platforms: the plugin bundles are esbuild/tsc output, and the host
+  # is a 13 KB tarball of JavaScript. So this job does it on one Linux runner
+  # and the cells take the result as a workflow artifact.
+  #
+  # The gates do not move out of reach: the plugin loop below is the SAME loop
+  # the cells ran (install, build, scripts/plugin-gates.mjs), and
+  # build-runtime.mjs still runs its import gate and its output gate on what it
+  # downloads, and still refuses a packed host of another version. What a cell
+  # no longer repeats is the type gate and the build itself.
+  prebuild:
+    needs: resolve
+    if: needs.resolve.outputs.skip_runtime != 'true'
+    runs-on: ubuntu-latest
+    env:
+      # The version `resolve` pinned: the host is packed from exactly the tag
+      # the cells build against.
+      DSH_VERSION: ${{ needs.resolve.outputs.dsh_version }}
+      DSH_APP_HOST_REPO_URL: ${{ vars.DSH_APP_HOST_REPO_URL || 'https://github.com/deepseek-ai/deepseek-harness.git' }}
+      DSH_APP_HOST_TAG: ${{ vars.DSH_APP_HOST_TAG }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24.22.3'
+          cache: npm
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.7.0
+
+      - name: pnpm store path
+        id: pnpm-store
+        shell: bash
+        run: |
+          # `tr -d '\r'`: a Windows pnpm answers with CRLF, and a cache path
+          # with a stray CR would miss on every run — silently.
+          echo "path=$(pnpm store path --silent | tr -d '\r')" >> "$GITHUB_OUTPUT"
+
+      # Its own key namespace: the Linux x64 runtime cell restores and saves
+      # `pnpm-store-Linux-x64-…` in the same run, and two jobs saving one key
+      # race (the loser's post step fails with "unable to reserve cache").
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-prebuild-${{ needs.resolve.outputs.dsh_version }}
+          restore-keys: |
+            pnpm-store-prebuild-
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build suite plugins
+        shell: bash
+        working-directory: plugins
+        run: |
+          # KEEP IN SYNC with the suite roster: SUITE_PLUGINS in
+          # scripts/kernel-line.mjs (build-runtime.mjs imports it from there),
+          # SUITE_PLUGIN_DIRS in src/main/brand-suite.ts, SUITE_DIRS in
+          # scripts/smoke-suite.mjs, and the overlay rows in
+          # plugins/dsh-app.patch.yml. every shipped plugin must be installed +
+          # built before the runtime step copies lib/ into the artifact.
+          # This is the ONE build of the suite per run: the cells download
+          # these lib/ directories (DSH_APP_SUITE_PREBUILT=1) and pack them.
+          for p in plugin-brand plugin-client-ui plugin-sidebar plugin-swarm plugin-usage plugin-archives plugin-memory plugin-mcp plugin-hooks plugin-ppt plugin-image plugin-market plugin-presets plugin-pdf plugin-websearch plugin-rewind plugin-effort plugin-workbench plugin-todo plugin-codegraph; do
+            # Use each plugin's own build script (brand: tsc, client-ui: esbuild
+            # loader-wrapped bundle). A bare `npx tsc` would neither produce the
+            # client bundle the dsh loader expects nor match published typings.
+            (cd $p && npm install --no-audit --no-fund --legacy-peer-deps && npm run build)
+            # The type gate, the import gate and the lib/ freshness gate, from the
+            # one place that decides them (the same modules build-runtime.mjs
+            # runs) — so a client half calling a symbol its own module no longer
+            # exports, or importing a package its own manifest never declared,
+            # fails HERE, before anything is packed, instead of in the renderer.
+            node ../scripts/plugin-gates.mjs "$p"
+          done
+
+      # The private host the shell starts the kernel with, from the kernel
+      # line's own tag, packed once with concrete dependency versions. A cell
+      # hands the tarball to build-runtime.mjs through DSH_APP_HOST_PACKAGE,
+      # which still refuses a host of another version.
+      - name: Pack the desktop host
+        run: node scripts/build-runtime.mjs --pack-host runtime-dist/host-pkg
+
+      - name: Keep the prebuilt suite and host for the cells
+        uses: actions/upload-artifact@v6
+        with:
+          name: runtime-prebuilt
+          # Both under the repository, so the artifact unpacks back onto them:
+          # each plugin's lib/ where its manifest's `files` names it, and the
+          # host tarball where the cells' step reads it.
+          path: |
+            plugins/*/lib
+            runtime-dist/host-pkg/*.tgz
+          if-no-files-found: error
+          retention-days: 1
+
   runtime:
     name: runtime (${{ matrix.os }}/${{ matrix.arch }})
-    needs: resolve
+    needs: [resolve, prebuild]
     if: needs.resolve.outputs.skip_runtime != 'true'
     strategy:
       fail-fast: false
@@ -309,15 +414,33 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-store-${{ runner.os }}-${{ matrix.arch }}-${{ needs.resolve.outputs.dsh_version }}-${{ hashFiles('package-lock.json') }}
+          # Keyed on the kernel line only. The root package-lock.json hash that
+          # used to be appended is npm's, not pnpm's: it moves with any npm
+          # dependency, and each move turned an exact hit into a prefix hit plus
+          # a fresh 47–55 s save on the Windows and macOS cells.
+          key: pnpm-store-${{ runner.os }}-${{ matrix.arch }}-${{ needs.resolve.outputs.dsh_version }}
           restore-keys: |
-            pnpm-store-${{ runner.os }}-${{ matrix.arch }}-${{ needs.resolve.outputs.dsh_version }}-
             pnpm-store-${{ runner.os }}-${{ matrix.arch }}-
 
       # build-runtime.mjs imports `tar` from the root package; the runner is a
       # clean checkout, so install root deps before running it.
       - name: Install dependencies
         run: npm ci
+
+      # The suite's lib/ and the packed desktop host, built once by `prebuild`.
+      # No `path`: the artifact was uploaded from the repository root, so it
+      # unpacks back onto plugins/<name>/lib and runtime-dist/host-pkg/. No
+      # plugin gets an `npm install` in a cell any more — the runtime's own pnpm
+      # assembly resolves every plugin dependency from the packed manifest.
+      - name: Take the prebuilt suite and host
+        uses: actions/download-artifact@v7
+        with:
+          name: runtime-prebuilt
+
+      - name: Locate the packed host
+        id: host
+        shell: bash
+        run: echo "host=$(ls runtime-dist/host-pkg/*.tgz)" >> "$GITHUB_OUTPUT"
 
       # The desktop host's load_workspace_dependencies tool answers with a
       # "primary runtime" (Python + Node.js + pnpm) it installs from the office
@@ -337,77 +460,86 @@ jobs:
           echo "dir=runtime-dist/primary-runtime-${{ matrix.platform }}-${{ matrix.arch }}" >> "$GITHUB_OUTPUT"
 
       # The staged Python+Node+pnpm set used to ship unexecuted everywhere but
-      # win32-x64 (the machine this repo is developed on). This step installs
-      # the staged tree with the desktop host's OWN code and exercises the
-      # interpreters BEFORE the runtime build packs it — a broken set fails the
-      # cell, where it is cheap to fix, instead of a user's machine. macos-15-intel
-      # and macos-latest run it natively; win32-arm64 cannot (see the condition).
-      - name: Smoke the staged primary runtime
-        # A CROSS-BUILT cell cannot smoke: the host refuses a tree whose
-        # manifest names another arch than the running process ("primary
-        # runtime: incompatible platform or architecture", measured on the
-        # win32-arm64 cell of run 35494896864). win32-arm64 is built on an x64
-        # runner and the matrix has no arm64 Windows runner, so its Python set
-        # remains the one that ships unexecuted; every other non-linux cell
-        # executes the tree it is about to pack.
-        if: matrix.platform != 'linux' && !(matrix.platform == 'win32' && matrix.arch == 'arm64')
-        shell: bash
-        env:
-          DSH_VERSION: ${{ needs.resolve.outputs.dsh_version }}
-        run: |
-          # The tag prepareDesktopHostSource derives: DSH_APP_HOST_TAG wins,
-          # else dsh-v<dshVersion> (both job-level env, same defaults). Trim:
-          # build-runtime.mjs's hostTag() trims, so a whitespace-only override
-          # must not become `git clone --branch " "` here.
-          tag="$(printf '%s' "${DSH_APP_HOST_TAG:-}" | tr -d '[:space:]')"
-          if [ -z "$tag" ]; then tag="dsh-v$DSH_VERSION"; fi
-          rm -rf runtime-dist/host-src
-          git clone --filter=blob:none --depth 1 --no-tags --branch "$tag" "$DSH_APP_HOST_REPO_URL" runtime-dist/host-src
-          # The smoke re-execs the host's own TypeScript module through `tsx
-          # --import`, and a fresh clone carries no node_modules: without this
-          # install the step dies on "has no tsx installed" before it verifies
-          # anything. `--filter .` installs the workspace ROOT project, which
-          # is where the smoke looks for tsx (the same install build-runtime
-          # runs for its own clone, minus the desktop-host closure this step
-          # does not build). `--frozen-lockfile`: the checkout is a tag, so the
-          # lockfile is the resolution upstream released.
-          (cd runtime-dist/host-src && pnpm install --frozen-lockfile --ignore-scripts --filter .)
-          DSH_APP_HARNESS_CHECKOUT=runtime-dist/host-src \
-            node scripts/smoke-primary-runtime.mjs runtime-dist/primary-runtime-${{ matrix.platform }}-${{ matrix.arch }}
-
-      - name: Build suite plugins
-        shell: bash
-        working-directory: plugins
-        run: |
-          # KEEP IN SYNC with the suite roster: SUITE_PLUGINS in
-          # scripts/kernel-line.mjs (build-runtime.mjs imports it from there),
-          # SUITE_PLUGIN_DIRS in src/main/brand-suite.ts, SUITE_DIRS in
-          # scripts/smoke-suite.mjs, and the overlay rows in
-          # plugins/dsh-app.patch.yml. every shipped plugin must be installed +
-          # built before the runtime step copies lib/ into the artifact.
-          # build-runtime.mjs rebuilds them anyway; this pre-pass guarantees
-          # each plugin's own node_modules is ready.
-          for p in plugin-brand plugin-client-ui plugin-sidebar plugin-swarm plugin-usage plugin-archives plugin-memory plugin-mcp plugin-hooks plugin-ppt plugin-image plugin-market plugin-presets plugin-pdf plugin-websearch plugin-rewind plugin-effort plugin-workbench plugin-todo plugin-codegraph; do
-            # Use each plugin's own build script (brand: tsc, client-ui: esbuild
-            # loader-wrapped bundle). A bare `npx tsc` would neither produce the
-            # client bundle the dsh loader expects nor match published typings.
-            (cd $p && npm install --no-audit --no-fund --legacy-peer-deps && npm run build)
-            # The type gate, the import gate and the lib/ freshness gate, from the
-            # one place that decides them (the same modules build-runtime.mjs
-            # runs) — so a client half calling a symbol its own module no longer
-            # exports, or importing a package its own manifest never declared,
-            # fails HERE, before the runtime assembly, instead of in the renderer.
-            node ../scripts/plugin-gates.mjs "$p"
-          done
-
+      # win32-x64 (the machine this repo is developed on). The smoke below
+      # installs the staged tree with the desktop host's OWN code and exercises
+      # the interpreters BEFORE anything is attached — a broken set fails the
+      # cell, where it is cheap to fix, instead of a user's machine.
+      #
+      # It runs ALONGSIDE the build rather than before it: it reads the staged
+      # tree and a checkout of its own, the build only copies the staged tree,
+      # and the two never write the same directory. Serial, the smoke cost the
+      # Windows x64 cell 62 s and the macOS one 77 s (v0.21.7, run 52052887881)
+      # of pure waiting. This step waits for the smoke before it ends, so a
+      # failed smoke still fails the cell ahead of "Attach runtime to release".
+      #
+      # A CROSS-BUILT cell cannot smoke: the host refuses a tree whose
+      # manifest names another arch than the running process ("primary
+      # runtime: incompatible platform or architecture", measured on the
+      # win32-arm64 cell of run 35494896864). win32-arm64 is built on an x64
+      # runner and the matrix has no arm64 Windows runner, so its Python set
+      # remains the one that ships unexecuted; every other non-linux cell
+      # executes the tree it is about to pack.
+      #
+      # The suite and the host come from `prebuild` (DSH_APP_SUITE_PREBUILT,
+      # DSH_APP_HOST_PACKAGE): this step builds the platform's own parts only —
+      # the Node binary, the runtime closure's native packages, the office
+      # payload and the tarball.
       - name: Build kernel runtime
         id: runtime
+        shell: bash
         env:
           # Empty on linux cells (the step that sets it is skipped there), which
           # build-runtime.mjs reads as "no Python set" — the payload those cells
           # must ship, because the host cannot install one on Linux.
           DSH_APP_PRIMARY_RUNTIME: ${{ steps.primary-runtime.outputs.dir }}
-        run: node scripts/build-runtime.mjs ${{ matrix.platform }} ${{ matrix.arch }} "${{ env.DSH_VERSION }}"
+          DSH_VERSION: ${{ env.DSH_VERSION }}
+          DSH_APP_SUITE_PREBUILT: '1'
+          DSH_APP_HOST_PACKAGE: ${{ steps.host.outputs.host }}
+        run: |
+          set -euo pipefail
+          smoke_log="$RUNNER_TEMP/primary-runtime-smoke.log"
+          smoke_pid=""
+          smokeable=true
+          if [ "${{ matrix.platform }}" = "linux" ]; then smokeable=false; fi
+          if [ "${{ matrix.platform }}" = "win32" ] && [ "${{ matrix.arch }}" = "arm64" ]; then smokeable=false; fi
+          if [ "$smokeable" = true ]; then
+            (
+              # The tag prepareDesktopHostSource derives: DSH_APP_HOST_TAG wins,
+              # else dsh-v<dshVersion> (both job-level env, same defaults). Trim:
+              # build-runtime.mjs's hostTag() trims, so a whitespace-only override
+              # must not become `git clone --branch " "` here.
+              tag="$(printf '%s' "${DSH_APP_HOST_TAG:-}" | tr -d '[:space:]')"
+              if [ -z "$tag" ]; then tag="dsh-v$DSH_VERSION"; fi
+              rm -rf runtime-dist/host-src
+              git clone --filter=blob:none --depth 1 --no-tags --branch "$tag" "$DSH_APP_HOST_REPO_URL" runtime-dist/host-src
+              # The smoke re-execs the host's own TypeScript module through `tsx
+              # --import`, and a fresh clone carries no node_modules: without this
+              # install the step dies on "has no tsx installed" before it verifies
+              # anything. `--filter .` installs the workspace ROOT project, which
+              # is where the smoke looks for tsx. `--frozen-lockfile`: the checkout
+              # is a tag, so the lockfile is the resolution upstream released.
+              (cd runtime-dist/host-src && pnpm install --frozen-lockfile --ignore-scripts --filter .)
+              DSH_APP_HARNESS_CHECKOUT=runtime-dist/host-src \
+                node scripts/smoke-primary-runtime.mjs runtime-dist/primary-runtime-${{ matrix.platform }}-${{ matrix.arch }}
+            ) > "$smoke_log" 2>&1 &
+            smoke_pid=$!
+          fi
+          # On every exit of this step: a failed build must not hide what the
+          # smoke said, and a failed smoke must fail the step.
+          finish_smoke() {
+            if [ -z "$smoke_pid" ]; then return; fi
+            local status=0
+            wait "$smoke_pid" || status=$?
+            echo "::group::Smoke the staged primary runtime"
+            cat "$smoke_log" || true
+            echo "::endgroup::"
+            if [ "$status" -ne 0 ]; then
+              echo "::error::the staged primary runtime failed its smoke; nothing is attached" >&2
+              exit "$status"
+            fi
+          }
+          trap finish_smoke EXIT
+          node scripts/build-runtime.mjs ${{ matrix.platform }} ${{ matrix.arch }} "${{ env.DSH_VERSION }}"
 
       # Runtime artifacts attach to their own `runtime-<dshVersion>` tag
       # (created published — artifacts are public releases), NOT the shell
@@ -489,26 +621,110 @@ jobs:
             echo "no office payload for ${PLATFORM}-${ARCH}: this kernel line publishes none"
           fi
 
-      # Split the tgz into cacheable layers for the client's incremental path
-      # (a dsh bump then downloads the ~10 MiB `dsh` layer instead of ~96 MiB).
-      # Deliberately AFTER the single tgz is attached: the tgz is the only
-      # artifact an older client can consume and the fallback for every client
-      # when anything here fails, so a split fault must fail the cell — loudly,
-      # on purpose — but never after keeping the tgz out of the release. The
-      # script re-assembles what it emitted and refuses a set that does not
-      # reproduce the input tree.
+      # The layers are split off this tarball by the `layers` job below, on a
+      # Linux runner, once the cell has uploaded it — not here. The split is
+      # platform-independent work (it reads the tarball and writes layer
+      # tarballs), and on these runners it was the longest step of the cell:
+      # 378 s on windows-latest and 154 s on macos-15-intel against 39 s on
+      # ubuntu (v0.21.7, run 52052887881) — two full extractions of ~25 000
+      # files in pure-JS tar, which NTFS and APFS pay for per file.
+
+      # Also expose the tgz as a workflow artifact so the app job can bundle it
+      # into the installer without re-downloading from the (still-draft) release,
+      # and so the `layers` job can split it.
+      - name: Upload runtime artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: runtime-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            runtime-dist/dsh-runtime-*.tgz
+            runtime-dist/dsh-runtime-*.tgz.sha512
+            runtime-dist/manifest.json
+          retention-days: 1
+
+  # Split each runtime tarball into the client's cacheable layers (a dsh bump
+  # then downloads the ~10 MiB `dsh` layer instead of ~96 MiB).
+  #
+  # Why a SEPARATE job and not a step inside the runtime cell: the split is the
+  # same work on every platform — it reads the tarball and writes layer
+  # tarballs — but it is not the same TIME. It extracts the ~25 000 files of the
+  # runtime TWICE in pure-JS tar (once to split, once to verify the split
+  # reproduces the tree), and that is what NTFS and APFS pay for per file: 378 s
+  # on windows-latest and 154 s on macos-15-intel against 39 s on ubuntu (v0.21.7,
+  # run 52052887881). On Linux runners the split leaves the cells' critical path
+  # altogether, and the four Windows and macOS cells stop paying their runner
+  # minutes for it.
+  #
+  # Deliberately AFTER the single tgz is attached (the cell did that): the tgz is
+  # the only artifact an older client can consume and the fallback for every
+  # client when anything here fails, so a split fault must fail — loudly, on
+  # purpose — but never after keeping the tgz out of the release. The script
+  # re-assembles what it emitted and refuses a set that does not reproduce the
+  # input tree. `mirror-runtime` waits for this job, so a release is never
+  # mirrored without its layers.
+  layers:
+    if: ${{ !cancelled() && needs.runtime.result == 'success' }}
+    name: layers (${{ matrix.platform }}/${{ matrix.arch }})
+    needs: [resolve, runtime]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The runner's own arch is irrelevant to the split; the arm64 cells
+          # take the arm runner for cost, the choice the runtime matrix makes.
+          - os: ubuntu-latest
+            platform: win32
+            arch: x64
+          - os: ubuntu-24.04-arm
+            platform: win32
+            arch: arm64
+          - os: ubuntu-latest
+            platform: darwin
+            arch: x64
+          - os: ubuntu-24.04-arm
+            platform: darwin
+            arch: arm64
+          - os: ubuntu-latest
+            platform: linux
+            arch: x64
+          - os: ubuntu-24.04-arm
+            platform: linux
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: runtime-${{ needs.resolve.outputs.dsh_version }}
+      PLATFORM: ${{ matrix.platform }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24.22.3'
+          cache: npm
+
+      # split-runtime-layers.mjs imports `tar` from the root package; the runner
+      # is a clean checkout.
+      - name: Install dependencies
+        run: npm ci
+
+      # The cell uploaded the tarball it built; the same artifact the app job
+      # bundles. Unpacked into runtime-dist/, where the split expects to find it.
+      - name: Take the runtime tarball
+        uses: actions/download-artifact@v7
+        with:
+          name: runtime-${{ matrix.platform }}-${{ matrix.arch }}
+          path: runtime-dist
+
       - name: Split runtime into layers
         shell: bash
         run: node scripts/split-runtime-layers.mjs runtime-dist/dsh-runtime-*.tgz --out runtime-dist/layers
 
       - name: Attach layers to release
         shell: bash
-        env:
-          TAG: runtime-${{ steps.runtime.outputs.dsh_version }}
-          PLATFORM: ${{ matrix.platform }}
-          ARCH: ${{ matrix.arch }}
         run: |
-          # Same retry as the step above; this is the upload that failed on
+          # Same retry as the runtime upload: this is the upload that failed on
           # v0.16.2, and its failure is the quiet kind — the index can land while
           # a layer it names does not, and the reuse check reads names, not the
           # set they describe.
@@ -522,7 +738,7 @@ jobs:
             return 1
           }
           # Layer names already carry platform/arch; the INDEX name must too —
-          # six cells build the same layers.json, and a shared name would leave
+          # six jobs build the same layers.json, and a shared name would leave
           # the last writer's platform in every cell's index. Keep the name in
           # sync with layerIndexAssetName() in src/kernel/layers.ts.
           cp runtime-dist/layers/layers.json "runtime-dist/layers/layers-${PLATFORM}-${ARCH}.json"
@@ -534,15 +750,10 @@ jobs:
       # tarballs that no index names. Measured on 0.1.6-alpha.2: a rebuild left
       # ten of them, and the mirror's completeness guard refused the whole
       # runtime — "not named by any layer index" — until they were deleted by
-      # hand. Each cell prunes ITS OWN platform's unreferenced layer assets, so
-      # the six cells never race on a name.
+      # hand. Each job prunes ITS OWN platform's unreferenced layer assets, so
+      # the six never race on a name.
       - name: Prune superseded layer assets and check the index
         shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: runtime-${{ steps.runtime.outputs.dsh_version }}
-          PLATFORM: ${{ matrix.platform }}
-          ARCH: ${{ matrix.arch }}
         run: |
           INDEX="runtime-dist/layers/layers-${PLATFORM}-${ARCH}.json"
           node -e '
@@ -574,18 +785,6 @@ jobs:
             exit 1
           fi
 
-      # Also expose the tgz as a workflow artifact so the app job can bundle it
-      # into the installer without re-downloading from the (still-draft) release.
-      - name: Upload runtime artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: runtime-${{ matrix.platform }}-${{ matrix.arch }}
-          path: |
-            runtime-dist/dsh-runtime-*.tgz
-            runtime-dist/dsh-runtime-*.tgz.sha512
-            runtime-dist/manifest.json
-          retention-days: 1
-
   # Mirror the finished runtime to ModelScope.
   #
   # Why a SEPARATE job and not a step inside the runtime matrix: the matrix cells
@@ -608,9 +807,10 @@ jobs:
   # platform's office conversion would have been one kit version behind while
   # every job stayed green. A backfill was needed to repair it.
   #
-  # `needs: runtime` makes the ordering a fact instead of a race: this job starts
-  # only after every cell has finished, so a single listing is complete by
-  # construction. Ordering alone is not enough, though — a complete list of
+  # `needs: [runtime, layers]` makes the ordering a fact instead of a race: this
+  # job starts only after every cell AND every layer split has finished, so a
+  # single listing is complete by construction. Ordering alone is not enough,
+  # though — a complete list of
   # WRONG assets is still wrong, and names cannot carry that distinction (a
   # rebuild of one kernel line reuses every name). The step below therefore
   # proves each cell by CONTENT — the per-cell manifest against this tree's dsh
@@ -636,9 +836,9 @@ jobs:
   # cells went up, nothing mirrored them, and every cell answered 404 through the
   # ModelScope chain while looking healthy.
   mirror-runtime:
-    if: ${{ !cancelled() && needs.runtime.result == 'success' }}
+    if: ${{ !cancelled() && needs.runtime.result == 'success' && needs.layers.result == 'success' }}
     name: mirror runtime to ModelScope
-    needs: [resolve, runtime]
+    needs: [resolve, runtime, layers]
     runs-on: ubuntu-latest
     env:
       # This job has no checkout (it needs nothing from the tree), so `gh` cannot

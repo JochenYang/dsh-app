@@ -16,6 +16,24 @@
  * shell and plugins were not built against. DSH_APP_CHANNEL overrides the
  * derivation for a deliberate cross-line build.
  *
+ * Two switches let the release workflow do its platform-INDEPENDENT work once
+ * instead of once per platform cell (measured on the v0.21.7 runtime run: each
+ * of the six cells rebuilt and type-checked the twenty suite plugins twice and
+ * built the desktop host from a fresh clone, 5.9 min of an 18.1 min Windows
+ * cell and 8 min of an 18 min macOS one):
+ *
+ *   node scripts/build-runtime.mjs --pack-host <dir>
+ *       build only the private desktop host from the kernel line's tag, pack
+ *       it into <dir> and resolve its `workspace:` specs — the tarball a cell
+ *       then hands to DSH_APP_HOST_PACKAGE. Prints the tarball's path.
+ *
+ *   DSH_APP_SUITE_PREBUILT=1
+ *       take each plugin's lib/ as BUILT (by the same run's prebuild job, whose
+ *       loop ran the type gate and the build): the type gate and the build
+ *       are skipped here, the import gate and the output gate still run, and
+ *       the lib/ freshness check is not applied — an artifact download does
+ *       not preserve the mtimes that check compares.
+ *
  * Produces, under runtime-dist/:
  *   runtime/manifest.json
  *   runtime/node/            — the Node.js binary (downloaded, sha256-verified)
@@ -131,7 +149,20 @@ import {
 } from './kernel-line.mjs'
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
-const [platform = process.platform, arch = process.arch, versionArg] = process.argv.slice(2)
+// `--pack-host <dir>` names no platform, arch or version: it builds the one
+// host package every cell shares (see the header). `path.resolve('')` is the
+// cwd, so a missing directory is refused here rather than packed into the tree.
+const HOST_PACK_MODE = process.argv[2] === '--pack-host'
+if (HOST_PACK_MODE && (process.argv[3] ?? '').trim() === '') {
+  console.error('usage: node scripts/build-runtime.mjs --pack-host <dir>')
+  process.exit(2)
+}
+const HOST_PACK_DIR = HOST_PACK_MODE ? path.resolve(process.argv[3]) : ''
+const [platform = process.platform, arch = process.arch, versionArg] = HOST_PACK_MODE
+  ? [process.platform, process.arch, undefined]
+  : process.argv.slice(2)
+/** The suite's lib/ was built by the prebuild job of this run (see the header). */
+const SUITE_PREBUILT = process.env.DSH_APP_SUITE_PREBUILT === '1'
 
 /**
  * When no version is given (plain tag push or workflow_dispatch), publish the
@@ -1107,7 +1138,7 @@ async function concretizeHostWorkspaceSpecs(tarball, manifest, versions) {
 async function packDesktopHost(destDir, workRoot) {
   const prebuilt = (process.env.DSH_APP_HOST_PACKAGE ?? '').trim()
   let tarball
-  // Empty for the prebuilt path: there is no checkout, so a workspace: spec in
+  // Empty for the prebuilt path: there is no checkout, so a `workspace:` spec in
   // a foreign tarball is unresolvable and reported as such.
   let versions = new Map()
   let origin = 'DSH_APP_HOST_PACKAGE'
@@ -1122,31 +1153,58 @@ async function packDesktopHost(destDir, workRoot) {
     if (path.resolve(target) !== path.resolve(prebuilt)) await cp(prebuilt, target)
     tarball = target
   } else {
-    const source = await prepareDesktopHostSource(workRoot)
-    origin = source.origin
-    console.log(`[build-runtime] host source: ${source.origin}`)
-    try {
-      const appDir = await buildDesktopHostApp(source.dir)
-      const packed = JSON.parse(capture(npmBin(), ['pack', '--json', '--pack-destination', destDir], appDir))
-      // `npm pack --json` answers an ARRAY of entries up to npm 11 and an OBJECT
-      // keyed by package name from npm 12. There is exactly one entry either way,
-      // and reading only the array shape turns a newer local npm into "produced
-      // no file name" — a build failure that says nothing about its real cause.
-      const [entry] = Array.isArray(packed) ? packed : Object.values(packed ?? {})
-      const filename = entry?.filename
-      if (typeof filename !== 'string') {
-        throw new Error(`npm pack produced no file name for ${DESKTOP_HOST_PACKAGE}; npm answered ${JSON.stringify(packed)?.slice(0, 200) ?? String(packed)}`)
-      }
-      tarball = path.join(destDir, filename)
-      versions = workspacePackageVersions(source.dir)
-    } finally {
-      // The worktree is this build's to clean up, whether the pack succeeded or
-      // threw: nothing outside the work dir may keep pointing at it.
-      await source.dispose()
-    }
+    ;({ tarball, versions, origin } = await buildAndPackDesktopHost(destDir, workRoot))
   }
-  // Read the packed manifest (the tarball, not the checkout): that is the copy
-  // the runtime will install, and npm pack rewrites nothing inside it.
+  const dependencies = await finalizeHostTarball(tarball, versions, origin)
+  return { spec: `file:pkgs/${path.basename(tarball)}`, dependencies }
+}
+
+/**
+ * Build the desktop host from the kernel line's tag and `npm pack` it — the
+ * source path of {@link packDesktopHost}, on its own so `--pack-host` can run
+ * exactly what a cell runs.
+ *
+ * @param destDir - directory the tarball lands in.
+ * @param workRoot - build work dir a disposable host checkout is created in.
+ * @returns the tarball, the workspace versions the checkout declares, and the
+ *   source's label for the build log.
+ */
+async function buildAndPackDesktopHost(destDir, workRoot) {
+  const source = await prepareDesktopHostSource(workRoot)
+  console.log(`[build-runtime] host source: ${source.origin}`)
+  try {
+    const appDir = await buildDesktopHostApp(source.dir)
+    const packed = JSON.parse(capture(npmBin(), ['pack', '--json', '--pack-destination', destDir], appDir))
+    // `npm pack --json` answers an ARRAY of entries up to npm 11 and an OBJECT
+    // keyed by package name from npm 12. There is exactly one entry either way,
+    // and reading only the array shape turns a newer local npm into "produced
+    // no file name" — a build failure that says nothing about its real cause.
+    const [entry] = Array.isArray(packed) ? packed : Object.values(packed ?? {})
+    const filename = entry?.filename
+    if (typeof filename !== 'string') {
+      throw new Error(`npm pack produced no file name for ${DESKTOP_HOST_PACKAGE}; npm answered ${JSON.stringify(packed)?.slice(0, 200) ?? String(packed)}`)
+    }
+    return { tarball: path.join(destDir, filename), versions: workspacePackageVersions(source.dir), origin: source.origin }
+  } finally {
+    // The worktree is this build's to clean up, whether the pack succeeded or
+    // threw: nothing outside the work dir may keep pointing at it.
+    await source.dispose()
+  }
+}
+
+/**
+ * Judge a packed host tarball by the manifest inside it — not the checkout,
+ * because the tarball is the copy the runtime installs and npm pack rewrites
+ * nothing inside it — and resolve the `workspace:` specs it still carries (see
+ * {@link packDesktopHost} for why pnpm cannot install those).
+ *
+ * @param tarball - the packed host.
+ * @param versions - name → version of the source checkout's workspace projects;
+ *   empty when the tarball already carries concrete versions.
+ * @param origin - the source's label, for the version mismatch error.
+ * @returns the runtime dependency names the host's own manifest declares.
+ */
+async function finalizeHostTarball(tarball, versions, origin) {
   const staging = `${tarball}.manifest`
   await rm(staging, { recursive: true, force: true })
   await mkdir(staging, { recursive: true })
@@ -1175,7 +1233,26 @@ async function packDesktopHost(destDir, workRoot) {
   if (rewritten.length > 0) {
     console.log(`[build-runtime] host workspace specs resolved: ${rewritten.join(', ')}`)
   }
-  return { spec: `file:pkgs/${path.basename(tarball)}`, dependencies }
+  return dependencies
+}
+
+/**
+ * `--pack-host <dir>`: the host for this kernel line, built from its tag,
+ * packed and with concrete dependency versions — once per run, in the release
+ * workflow's prebuild job, instead of a clone, an install and a build in every
+ * platform cell. A cell then sets `DSH_APP_HOST_PACKAGE` to the tarball this
+ * prints; the version assertion in {@link finalizeHostTarball} still guards it.
+ *
+ * @param destDir - directory the tarball lands in.
+ */
+async function packHostOnly(destDir) {
+  await mkdir(destDir, { recursive: true })
+  // Checked first, as in main(): a build host without a new enough pnpm must
+  // fail here, not after the clone.
+  console.log(`[build-runtime] packing the desktop host with pnpm ${assertPnpm().version}`)
+  const { tarball, versions, origin } = await buildAndPackDesktopHost(destDir, path.join(root, 'runtime-dist', 'work'))
+  await finalizeHostTarball(tarball, versions, origin)
+  console.log(`\nHost package ready: ${tarball}`)
 }
 
 /**
@@ -1236,7 +1313,9 @@ async function packPlugin(shortName, destDir) {
   // Nothing packs a plugin's lib/ without this: the file that goes into the
   // tarball must be the one the build loop just wrote, not one left over from
   // another moment (lib/ is gitignored). See scripts/lib/plugin-gates.mjs.
-  assertPluginLibFresh(srcDir)
+  // Skipped for a prebuilt suite: an artifact download does not carry the
+  // mtimes the check compares, and the prebuild job's own loop checked them.
+  if (!SUITE_PREBUILT) assertPluginLibFresh(srcDir)
   const pkg = JSON.parse(readFileSync(path.join(srcDir, 'package.json'), 'utf8'))
   const expectedResources = declaredResourceEntries(shortName, pkg)
   run(npmBin(), ['pack', '--pack-destination', destDir, '--silent'], srcDir)
@@ -2091,6 +2170,12 @@ async function main() {
   let skippedTypechecks = 0
   let checkedImports = 0
   const typesOnlyPackages = new Set()
+  if (SUITE_PREBUILT) {
+    console.log(
+      `[build-runtime] suite prebuilt: ${SUITE_PLUGINS.length} plugin(s) are taken as the prebuild job built them `
+      + '(its loop ran the type gate and the build); the import gate and the output gate run here',
+    )
+  }
   for (const name of SUITE_PLUGINS) {
     const pluginDir = path.join(root, 'plugins', name.replace('@dsh-app/', ''))
     // The type gate first: esbuild does not type check, so a client half calling
@@ -2101,8 +2186,10 @@ async function main() {
     // per plugin): tsc cannot resolve an import the install never provided, and a
     // tree assembled with `--legacy-peer-deps` has no peers at all. The count below
     // the loop is what keeps that skip from reading as "the types were checked".
-    const typecheck = runPluginTypecheck(pluginDir, { runNpm: (args, cwd) => run(npmBin(), args, cwd) })
-    if (typecheck.skipped) skippedTypechecks += 1
+    if (!SUITE_PREBUILT) {
+      const typecheck = runPluginTypecheck(pluginDir, { runNpm: (args, cwd) => run(npmBin(), args, cwd) })
+      if (typecheck.skipped) skippedTypechecks += 1
+    }
     // The import gate, which needs nothing installed: esbuild marks every
     // `@deepseek-ai/*`, `react` and `react-dom` specifier EXTERNAL, so it resolves
     // none of them and a plugin that imports one without declaring it would
@@ -2115,11 +2202,12 @@ async function main() {
     // declared output is a failure, not "never built". This is the loop a local
     // `runtime:build` takes, and the loop that could pack a suite missing whole
     // plugins with every other gate green — npm's `files` field drops a missing
-    // directory from the tarball without a word.
-    run(npmBin(), ['run', 'build'], pluginDir)
+    // directory from the tarball without a word. With a prebuilt suite the build
+    // already ran; the outputs are still verified against what was downloaded.
+    if (!SUITE_PREBUILT) run(npmBin(), ['run', 'build'], pluginDir)
     assertPluginOutputs(pluginDir)
   }
-  console.log(typecheckSkipSummary(SUITE_PLUGINS.length, skippedTypechecks))
+  if (!SUITE_PREBUILT) console.log(typecheckSkipSummary(SUITE_PLUGINS.length, skippedTypechecks))
   console.log(importGateSummary(SUITE_PLUGINS.length, checkedImports, [...typesOnlyPackages].sort()))
   const projectDir = path.join(work, 'assemble')
   const pkgsDir = path.join(projectDir, 'pkgs')
@@ -2429,7 +2517,8 @@ function unpackedRuntimeBytes(inventory) {
   return inventory.files.reduce((total, file) => total + file.size, 0)
 }
 
-main().catch((err) => {
+const entry = HOST_PACK_MODE ? packHostOnly(HOST_PACK_DIR) : main()
+entry.catch((err) => {
   console.error(err)
   process.exit(1)
 })

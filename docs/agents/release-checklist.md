@@ -16,10 +16,13 @@ releasable diff — plus the delivery-path walk for anything that predates the
 gate:
 
 - [ ] **The push's own CI run is green before the runtime is dispatched.** The
-      runtime cells build plugins and run the four artifact gates, not the plugin
-      test suites, so a red suite ships straight into the runtime (v0.19.9: two
-      Linux-only memory tests were red in CI while the first dispatch ran in
+      `prebuild` job builds plugins and runs the four artifact gates, not the
+      plugin test suites, so a red suite ships straight into the runtime (v0.19.9:
+      two Linux-only memory tests were red in CI while the first dispatch ran in
       parallel). `gh run watch <ci-run-id> --exit-status` first, then dispatch.
+      The dispatch runs `resolve` → `prebuild` → six `runtime` cells → six
+      `layers` jobs → `mirror-runtime` (`build-and-release.md` §1.1); a cancelled
+      or failed `layers` job keeps the mirror from running.
 - [ ] **Does a user on the previous version actually RECEIVE this change?** Walk
       the delivery path, do not assume it:
   - a change in `src/` (the shell) → a new `vX.Y.Z` tag. Nothing else delivers it.
@@ -37,8 +40,9 @@ gate:
     installs the newer bundled kernel and the channel follows it.
 
 **A runtime-only dispatch is not the complete release for a user-visible plugin
-change.** Dispatch it first to publish the new runtime; after its six cells and
-runtime mirror pass, continue with the shell version and changelog steps below.
+change.** Dispatch it first to publish the new runtime; after its six cells,
+their layer splits and the runtime mirror pass, continue with the shell version
+and changelog steps below.
 The shell release then reuses that runtime and publishes the bilingual notes
 with the installers. `shell: none` means no shell source changed; it does not
 mean skip the root version bump, changelog section, or shell tag.
