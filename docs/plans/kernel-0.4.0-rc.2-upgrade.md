@@ -1,6 +1,6 @@
 # 内核线 0.4.0-rc.1 → 0.4.0-rc.2：换线执行记录
 
-- Status: done（换线 2027-01-01 提交为 `110ea99`；套件与上游的收敛见 §8；均未发布）
+- Status: done（**2027-01-02 已发布：runtime-0.4.0-rc.2 + 外壳 v0.21.8**，见 §9；换线 2027-01-01 提交为 `110ea99`；套件与上游的收敛见 §8）
 - Plan date: 2027-01-01
 - 上游：`dsh-v0.4.0-rc.2`（tag `29eacede`，2026-12-29 18:16 +0800；npm `latest` 与 `next` 同指 0.4.0-rc.2，`alpha` 为 0.4.1-alpha.2）
 - 前序：[kernel-0.4.0-rc.1-upgrade.md](kernel-0.4.0-rc.1-upgrade.md)
@@ -303,3 +303,30 @@ runtime dispatch 可能同时触发 `publish-mirror.yml` 的两个镜像 job；`
 - 硬化建议：插件测试里 111 处 `rmSync(…, { recursive: true, force: true })` 都没带 `maxRetries`，Windows 上偶发
   `ENOTEMPTY`（本轮 `plugin-ppt` 首跑红过一次）；建议在 `plugins/test-lib.mjs` 加一个带重试的共享清理后统一替换。
 - macOS / Linux 未真机验证；0644 与 0600 的权限行为只在 POSIX 生效，本机观察不到。
+
+## 9 发布记录 `[实测 2027-01-02]`
+
+提交：`110ea99` 换线、`2058fa3` 套件收敛、`faa86dc` 发版 CI 重构、`d6eecdc` 迁移器终审修复、`c9ae59d` 发版流程终审修复、
+`9677705` 版本与 changelog；`main` 与 `v0.21.8` 已推送。推送前两路复确认通过（迁移器 reviewer 第六轮、advisor 第五轮均「P0 无、P1 无」，§8.3）。
+推送的 main CI run 53239414598 全绿后才 dispatch；发布提交的 main CI run 53241987968 同样全绿。
+
+- **runtime 先发**（run 53239892644，`workflow_dispatch` 无版本输入，15m24s 墙钟 / 39.9 runner 分钟——重构后的第一次真实运行，
+  v0.21.7 那次是 19 分钟 / 75.5）：`resolve` 18s（不是复用：`prebuild` 真跑了）、`prebuild` 2m30s、六个 cell 全绿
+  （linux-arm64 2m0s、linux-x64 2m42s、windows-arm64 3m30s、macos-arm64 3m36s、windows-x64 5m54s、macos-x64 10m12s）、
+  六个 `layers`（1m0s–1m48s，层文件先传、索引最后单独传）、`mirror runtime to ModelScope` 12s。
+  `runtime-0.4.0-rc.2` release：`draft=false`、`prerelease=true`、78 资产——每平台 7 件（整包、sha512、manifest、分层索引、
+  office payload ×3）共 42 件齐全，6 个语法 wasm；六份 manifest 均 `dshVersion 0.4.0-rc.2`、`suiteVersion 5d527151`，
+  六个 sidecar 与 manifest `integrity` 一致；下载的 linux-x64 整包 sha512 与 sidecar 相符，包内
+  `plugin-mcp 0.3.6`、`plugin-pdf 0.3.4`、`plugin-websearch 0.3.4`、`plugin-client-ui 0.7.2`；分层索引 5 层、同一 suiteVersion。
+- **外壳随后**（tag `v0.21.8` → run 53242486309，6m0s）：`prepare-release` 6s（双语 changelog 校验）、`resolve` 30s 判定复用，
+  `prebuild` / 六个 cell / 六个 layers / runtime 镜像全部按设计 skipped；四个 app 单元全绿（ubuntu-arm64 1m18s、ubuntu-x64 1m48s、
+  windows-x64 3m54s、macos-x64 5m30s），打出的安装包里是刚发布的 runtime-0.4.0-rc.2。draft 21 资产；
+  `node scripts/gen-release-notes.mjs v0.21.8` 生成双语 notes（3 + 3 条）后以
+  `gh release edit v0.21.8 --draft=false --notes-file release-notes.md` 发布；`v0.21.8` 已是 Latest、非 prerelease。
+- **ModelScope 镜像**：runtime 的 publish-mirror run 53241513716 成功（`[modelscope] OK: runtime-0.4.0-rc.2 mirrored`，
+  按保留策略清掉了 `runtime-0.3.0-rc.3`）；发布触发的 publish-mirror run 53243258859 成功（`[modelscope] OK: v0.21.8 mirrored`，
+  latest cleanup 清掉 17 个旧文件）。
+- 新流程在这次真实运行里证明了的：artifact 里 `plugins/*/lib` + host 包再下载回原位的布局、后台冒烟 + trap 在 Actions 里的行为、
+  arm runner 参与构建、Linux 拆层。仍未处理：runtime 构建每次重新生成 pnpm lock（产物不逐字节可复现）、可冒烟 cell 各 clone 一遍上游、
+  `app` 不依赖 `layers`（先 dispatch 再 tag 的顺序避开）。
+- 仍开放：§8.5 的既有缺口与硬化建议；macOS / Linux 未真机验证。
