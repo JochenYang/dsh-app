@@ -21,7 +21,7 @@ Two rules, and they are the reason this file exists:
 | 4 | 撤回隔离区 / Quarantine (tab of 维护设置) | this suite, same |
 | 10 | upstream row | upstream |
 | 11 | 供应商管理 / Providers | this suite |
-| 12 | MCP 服务器 / MCP | this suite |
+| 12 | RETIRED (MCP 服务器 / MCP) — custom MCP servers are managed on the kernel's Plugins → Connectors page; the number stays taken so no later row sorts into its place | — |
 | 13 | Hooks | this suite |
 | 14 | 网络搜索 / Web search | this suite |
 | 15 | upstream row | upstream |
@@ -44,9 +44,10 @@ vacant.
 ## Why the bands are where they are
 
 Positions are banded by meaning, not by arrival. Upstream owns 0, 10, 15, 20 and the pinned 25; the
-suite's own settings surfaces take 11–14, 图像生成 16 (the integration band's next free slot after
-upstream's 15), the swarm row 19, the session-data band 21–23, code graph 24, 维护设置 26, and
-关于 DSH-APP 27 last. A new section picks a number inside its band rather than appending.
+suite's own settings surfaces take 11, 13 and 14 (12 is the retired MCP row), 图像生成 16 (the
+integration band's next free slot after upstream's 15), the swarm row 19, the session-data band 21–23,
+code graph 24, 维护设置 26, and 关于 DSH-APP 27 last. A new section picks a number inside its band
+rather than appending.
 
 维护设置 sits at the end of the data band on purpose: maintenance is the last thing a user looks for,
 and while it lived mid-band among the session-data rows the rail read as data → system → data.

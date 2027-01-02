@@ -1,6 +1,6 @@
 # 内核线 0.4.0-rc.1 → 0.4.0-rc.2：换线执行记录
 
-- Status: done（2027-01-01 换线完成，门禁与真机全过；未提交、未发布）
+- Status: done（换线 2027-01-01 提交为 `110ea99`；套件与上游的收敛见 §8；均未发布）
 - Plan date: 2027-01-01
 - 上游：`dsh-v0.4.0-rc.2`（tag `29eacede`，2026-12-29 18:16 +0800；npm `latest` 与 `next` 同指 0.4.0-rc.2，`alpha` 为 0.4.1-alpha.2）
 - 前序：[kernel-0.4.0-rc.1-upgrade.md](kernel-0.4.0-rc.1-upgrade.md)
@@ -159,4 +159,85 @@ runtime/manifest.json: dshVersion 0.4.0-rc.2, suiteVersion 5c57f5f9, channel bet
 
 `docs/agents/delegation-division.md` 写的 Agent Teams 属主 `@deepseek-ai/dsh-experimental-agent-team-profile`
 已被上游列入 `RETIRED_BUNDLES`（`packages/util/official-bundles/src/bundles.ts`），现为 `dsh-base` / `dsh-web-app` 直挂；
-文档该行过时。
+文档该行过时（§8 已改）。`docs/plans/plugin-market-boundary.md` 的退役判据同批复核：判据 1 与 3 的后半已成立，
+判据 2（一次性安装意图）仍无——市场保留，该文档已加复核注。
+
+## 8 套件与上游的收敛（2026-01-01 执行）`[实测]`
+
+产品决定（2026-01-01）：§7.1 里「可直接退」三项与「可换」一项本轮执行；「建议留」各项保持原样。
+
+### 8.1 改了什么
+
+| 项 | 改动 | 代价 / 行为变化 |
+|---|---|---|
+| A `office_to_pdf` | 工具、只为它存在的四个 helper、`dsh-office-kit` 依赖、两条 e2e 一并退掉；`pdfDefaultSectionText` 与 `dsh-pdf` 技能改为指路内核的 `document_convert`（`format: pdf`） | 内核工具由 `office` 技能启用——没加载过该技能的会话要先加载一次才能调用；上游工具接受 `doc/docx/odt/xls/xlsx/ods/ppt/pptx/odp → pdf`，是我们工具的超集；输出是临时文件，由模型用 shell 复制 |
+| B 网络搜索切换 | 客户端来源卡从单选按钮改为只读状态列表（`<ul>`），「当前」取宿主报的实时值；删掉确认框、`provider.switchFailed` 码与相关词典键；宿主删掉 `applyProviderChoice`、激活时的写回与 `keepRegistered`；`buildView` 的 `activeProvider` 变为 `string \| null`（未固定来源时报 null，页面显示「自动选择」） | 删掉的激活写回原本会在下次启动把用户在上游「网页搜索与获取设置」页做的选择改回去；内核 `web` 行的两个字段都是 volatile，切换不换服务实例，注册不需要重挂（`packages/web/web/src/index.ts`） |
+| C 模型增删行 | `provider-detail.tsx` 模型模式删掉「添加模型」按钮（含空态按钮）与每行「删除」；空态文案指向官方「模型」页 | 官方「模型」页有「添加模型」与行删除，`自定义模型 API` 可建中转 / 自部署路由并「获取可用模型」；本页保留「拉取模型」与「从 models.dev 添加」，仍可往路由里加模型 |
+| D `plugin-mcp` | 客户端半、路由、状态模块与其测试删除；插件瘦成**宿主侧一次性迁移器**（`src/rows.ts`）；overlay 新增 `client-ui-connectors` 行（与上游自己的 bundle patch 同一行） | 设置栏第 12 行退役（编号保留不复用）；冒烟脚本删 MCP 链路探针，改断言连接器页的客户端包在启动图里 |
+
+### 8.2 迁移器怎么工作 `[实测：单测 34/34 + 真机四轮启动]`
+
+每次启动在 `configEditor` 与 `pluginManager` 都就绪后运行（`ctx.inject`），做完即空转：
+
+1. 读 `mcp-manager` 行的 **profile 覆盖**里的 `servers`（只搬 profile 写的；bundle / 部署层贡献的不动，只记一行日志）。
+2. 原条目先写进 `storages/dsh-app-plugin-mcp/row-migration.json`（0600，临时文件 + rename），再逐条：从 `servers` 删（`editor.edit`）→ `editor.insert` 行 `mcp-server-<name>`（上游连接器页同一命名）。
+3. 内核拒绝该行（行启动失败）→ 把条目原样写回 `servers`，名字记入 `failed`，以后不再尝试（否则每次启动都在卸载 / 重挂一台正常工作的服务器），但**每次启动都告警**（没有任何页面能看到 `servers` 条目了）。
+4. 条目原本是停用的 → 行插入后立刻通过 `pluginManager.setPluginEnabled` 关掉，**用 `listPlugins()` 报的完整条目 id**，并再读一次列表核验；没关掉的名字记入 `switchOff`，每次启动重试直到关掉。
+5. 状态文件里的 `entries` 用来对账：上次启动在两次写入之间被打断（条目既不在 `servers` 也没有行）→ 写回 `servers` 后本轮再搬；行已落地只欠关掉 → 本轮只补关。
+6. 干净结束时状态文件里不留任何条目正文，全空则删除。
+7. **home 层配置了 `mcp-manager` 行时整体不搬**（`$DSH_HOME/cordis.patch.yml` 里出现该行即算，含注释掉的）。内核的配置编辑器写入的是
+   「配置了这一行的最高层」，home 层有它时 `editor.edit` 改的就是所有 profile 共享的那个文件——删条目会让别的 profile 丢服务器，
+   而行只落在当前 profile。这些服务器原地照常运行，日志说明原因。
+8. `mcp-manager` 行写不进去（`servers` 里有一条非法条目时整行都不 ACTIVE，编辑器拒绝写它）→ 只中断本批：不记入 `failed`、
+   不留 pending，后面未尝试的条目原样留在 `servers`，修好那一行后下次启动照常搬。行 id 被占同样不记 `failed`（检查在任何写入之前，
+   重试零成本）。单飞锁：`ctx.inject` 在注入服务重建时会重跑回调，重入的调用并入进行中的那一次。
+
+**代价（已写进 changeset）**：行没有 `enabled` 字段，停用的服务器在迁移时会被**启动一次、随即关掉**——内核自带的连接器页插入行也是同一条路径。
+
+### 8.3 安全审查与修复 `[实测]`
+
+`guard` 的结论与处置（全部修复后真机复验）：
+
+| 级别 | 发现 | 修复 |
+|---|---|---|
+| high | `setPluginEnabled` 传的是裸行 id；它对未知 id 不抛错、只返回 `application: 'failed'`，**停用的服务器迁移后一直运行**（真机复现：`offone` 行无 `disabled`，机器上有 2 个夹具服务器进程） | 用 `listPlugins()` 的 `entryId`（`include:mcp-server-<name>`）；读返回值并再读列表核验；失败记入 `switchOff` 每次启动重试。修复后真机：该行带 `disabled: true`，进程数 1 |
+| medium | 状态文件无 mode（POSIX 0644），失败时无限期留着明文 token | 写入 `mode 0o600`、目录 `0o700`；条目回写成功即从文件移除正文，只有「既不在 `servers` 也没有行」时才留 |
+| medium | 两次写入之间崩溃：条目从生效配置消失，状态文件被遗弃，下次启动静默 | 启动时用 `entries` 对账（见 §8.2 第 5 条）；真机预置「被中断」的状态后启动，`ghost` 被写回、搬成行并关掉 |
+| medium | 被拒条目只在该次启动告警一次，之后用户看不到 | 每次启动一条告警，带名字、原因与处置办法 |
+| low | 状态文件不校验 `version`，解析失败后会被覆盖；名字可伪造日志行 | 校验 `version === 1`；不可用文件改名 `.unusable-<ts>` 保存；日志里的名字 `JSON.stringify` |
+
+未修、已记录：套件插件的 logger 行在桌面端从不落盘（`docs/agents/known-gaps.md`），所以上面这些告警目前用户看不到——这是既有的外壳侧缺口，需要单独一轮。
+
+`reviewer`（独立正确性审查，三项都在真实内核上跑出）的结论与处置：
+
+| 级别 | 发现 | 修复 | 真机复验 |
+|---|---|---|---|
+| P0 | `configuration().override` 不等于「profile 层」：home patch 覆盖 `mcp-manager.config` 时它是 home 层的 map，迁移会把共享的 `$DSH_HOME/cordis.patch.yml` 清空、行只插进当前 profile，别的 profile 丢服务器 | §8.2 第 7 条：home 层含该行即整体不搬 | 隔离 home 放一个含 `mcp-manager` 行的 home patch + 三条预置条目启动：两个 patch 文件 sha256 不变、无状态文件、无写入 |
+| P1 | 删除条目的 `editor.edit` 在 `try` 之外：manager 行非 ACTIVE 时第一条就抛错中断整批，健康的条目一个不迁，也不记 `failed`，每次启动原地卡死 | §8.2 第 8 条：写不进只中断本批，不记黑名单 | 单测（`a manager row that cannot be written`） |
+| P1 | 无互斥：`ctx.inject` 回调在注入服务重建时重跑，两个迁移并发时后者把前者在飞的条目当成「被中断」写回 `servers`，同一服务器同时占行和 `servers` | 单飞锁 | 单测（`two starts at once`） |
+| P2 | 测试假内核与真内核的两处偏差（`override` 固定来自 profile；`edit` 永不拒绝删除）正好掩盖上面两条 P1；行 id 冲突进永久 `failed` | 假内核补 `homePatch` / `refuseRemove` / `insertDelayMs` 三种形态；冲突不记 `failed`；新增 7 条 | — |
+| P3 | `store.ts` 死代码、`ARCHITECTURE.md` 两处 `office_to_pdf`、冒烟脚本残留注释与措辞 | 已清 | — |
+
+### 8.4 门禁与真机 `[实测 2027-01-01]`
+
+| 门 | 结果 |
+|---|---|
+| 20 个插件 build + `plugin-gates` + test | 20/20；`plugin-mcp` 41/41、`plugin-pdf` 118/118、`plugin-websearch` 232/232、`plugin-client-ui` 47/47 |
+| 根 `typecheck` / `build` / `check:graph` / `check:suites:gate` / `check:touchpoints:gate` / `check:primitives` / `check:remote-injects` / `check:slots` | 全部 exit 0（`check:slots` 30 处注册全有声明） |
+| `check:preflight --line-policy=exact` | 0 blocker / 12 note |
+| `npm test` | 805 项 / 804 过 / 0 失败 / 1 跳过；`test/kernel-preflight.test.mjs` 的服务取样从 `officeKit` 换成 `sessions`（前者随 `office_to_pdf` 退了） |
+| 基线 | 删除审计 110 → 109、类型逃逸棘轮 `plugin-mcp` 1 → 0、primitives 基线去掉 `mcp-section.tsx` |
+| runtime（win32-x64，本机 Node 26.13.1） | `dsh-runtime-win32-x64-0.4.0-rc.2.tgz` 140.7 MB / 24968 文件，sha512 `01ceaf65…2f639`，suiteVersion `0e15ddf2` |
+| `verify --tgz` | all checks passed（55 项；含新增的 `client: combo bundles include the kernel Connectors page`） |
+| `probe-routes` / `probe-workbench` / `probe-launch-folder` | PASS 32 / 53 / 22 |
+| dev 窗口（隔离 `DSH_HOME`，预置 3 条 `config.servers`，其中 1 条停用） | 三条全部迁成行、`servers: {}`、状态文件删除；停用的那条行上带内核写的 `disabled: true`；再次启动不重搬；CDP：设置栏无 MCP 行、`data-slot-error` 0；网络搜索页来源列表 `<ul>` 3 项 / 0 单选按钮；插件页出现「连接器」分区并列出迁移后的服务器 |
+
+### 8.5 版本与遗留
+
+- 抬版本：`plugin-pdf 0.3.4`、`plugin-websearch 0.3.4`、`plugin-client-ui 0.7.2`、`plugin-mcp 0.3.5`；`plugin-hooks 0.3.2`、
+  `plugin-image 0.1.2` 只改了指向已退役代码的注释（`plugin-version-bump` 测试要求），行为不变、不进 changeset。
+  changeset：`changesets/suite-upstream-convergence.md`。
+- **既有缺口**：套件插件的 logger 行不落盘（§8.3 末）。
+- 硬化建议：插件测试里 111 处 `rmSync(…, { recursive: true, force: true })` 都没带 `maxRetries`，Windows 上偶发
+  `ENOTEMPTY`（本轮 `plugin-ppt` 首跑红过一次）；建议在 `plugins/test-lib.mjs` 加一个带重试的共享清理后统一替换。
+- macOS / Linux 未真机验证；0644 与 0600 的权限行为只在 POSIX 生效，本机观察不到。

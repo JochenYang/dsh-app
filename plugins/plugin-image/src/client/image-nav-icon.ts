@@ -5,7 +5,7 @@
  * nav has no per-id DOM hook (CSS-module class names are stable in name only)
  * — so the cell is found by its label text (the same stable-copy contract the
  * shell itself renders) and tagged with a plain class a style rule targets.
- * Same mechanism as plugin-websearch's and plugin-mcp's nav icons.
+ * Same mechanism as plugin-websearch's nav icon.
  *
  * The label is read through a provider because the section's copy is
  * localized: the caller passes the namespace-bound translate, so the match

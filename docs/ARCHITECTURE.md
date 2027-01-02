@@ -35,7 +35,7 @@
     plugin-usage (dual-face)   usage capture/aggregation + balance card, heatmap, trend chart
     plugin-archives (dual-face) session archive manager (host list/delete + settings section)
     plugin-memory (dual-face)  cross-session memory (tools + prompt injection + curator)
-    plugin-mcp (dual-face)     external MCP server manager with dynamic mounting
+    plugin-mcp (host)        one-time move of earlier MCP servers onto the kernel's Connectors rows
     plugin-hooks (dual-face)   external hooks bridge (Claude Code / Codex / native rules)
     plugin-websearch (dual-face) web_search/web_fetch as a provider: brand engine chain + self-check
     plugin-market (dual-face)  third-party plugin market: install/uninstall into the booted profile
@@ -47,7 +47,8 @@
     plugin-ppt / plugin-pdf (dual-face)
                                office generation: PPTD projects over bundled templates with five
                                image-first art styles (layout × artwork), and PDF
-                               authoring/reading plus `office_to_pdf` conversion, over the
+                               authoring/reading; Office-to-PDF conversion is the
+                               kernel's own `document_convert`, over the
                                LibreOffice engine installed on demand (§4.1)
     plugin-image (dual-face)   named image profiles with one default, shared by every task:
                                image_status lists them, image_generate takes an optional
@@ -252,8 +253,8 @@ resolve/verify/extract/swap/prune; nothing downloads automatically.
 
 **Fonts are deliberately not bundled.** The engine uses the families a document
 declares when the machine has them and substitutes when it does not, reporting
-every family it could not supply (`missingFonts`, surfaced by `office_to_pdf` and
-by the preview's font notice) — that reporting is the difference from an office
+every family it could not supply (`missingFonts`, reported by the kernel's
+`document_convert` and by the preview's font notice) — that reporting is the difference from an office
 suite that swaps silently. A bundled font is only worth its bytes if it changes
 that substitution, and it does not: measured on a 36-slide deck that declares
 `Noto Sans CJK SC` / `Noto Serif CJK SC` (absent from this host), passing the

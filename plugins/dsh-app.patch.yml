@@ -36,15 +36,16 @@
 #   settings-page toggles). Model-driven saving with a code-guaranteed async
 #   net; users disable it via
 #   <DSH_HOME>/storages/dsh-app-plugin-memory/config.json.
-# - mcp: MCP settings page over the kernel's own fleet. Since 0.2.2-rc.2
-#   `@deepseek-ai/dsh-mcp-manager` mounts and supervises one
-#   `@deepseek-ai/dsh-mcp-client` per configured server, so this plugin owns no
-#   store and mounts nothing: it writes the `mcp-manager` row's `config.servers`
-#   through the kernel config editor and reads status from `ctx.mcpManager`.
-#   The store this plugin used before the move
-#   ($DSH_HOME/storages/dsh-app-plugin-mcp/servers.json) is imported once and
-#   renamed aside. Without the manager or the editor the page degrades to
-#   read-only and the boot still succeeds.
+# - mcp: the MCP page is RETIRED (0.4.0-rc.2) in favour of the kernel's own
+#   Connectors tab — see the `client-ui-connectors` row below, which is where
+#   custom MCP servers are added, edited, switched and removed now. What is
+#   left of this plugin are two one-time moves that bring a user's servers to
+#   where that tab sees them: the retired file
+#   ($DSH_HOME/storages/dsh-app-plugin-mcp/servers.json) into the
+#   `mcp-manager` row's `config.servers`, and every profile-written
+#   `config.servers` entry onto a loader row of its own (`mcp-server-<name>`),
+#   because the tab lists rows only. A kernel without the two services it
+#   needs simply never runs them, and the boot still succeeds.
 # - ppt: editable PPTX generation — pptd_write_file / pptd_check / pptd_render
 #   tools over a validated PPTD project format, a guiding skill installed into
 #   $DSH_HOME/skills/dsh-ppt (content-compared, idempotent), and a
@@ -205,6 +206,17 @@
 
     - id: mcp
       name: '@dsh-app/plugin-mcp'
+
+    # The kernel's own custom-MCP page (插件 → 连接器): add, edit, test,
+    # import from other coding tools, OAuth accounts, switch and remove. It
+    # ships with the runtime but is listed under the experimental plugins
+    # switched OFF, and only its own bundle patch would mount it — the same
+    # one-row insert as upstream's `dsh-client-ui-connectors` bundle, so
+    # switching the row off later is an ordinary plugin-manager action. It
+    # writes a server as the profile-patch row `mcp-server-<name>`, which is
+    # the form plugin-mcp's one-time move brings existing servers to.
+    - id: client-ui-connectors
+      name: '@deepseek-ai/dsh-client-ui-connectors'
 
     - id: hooks
       name: '@dsh-app/plugin-hooks'

@@ -1,6 +1,6 @@
 /**
  * Settings-nav icon patch for the Hooks section — a hook glyph (eye + shank +
- * J-bend + barb), same mechanism as plugin-mcp's plug icon: find the nav cell
+ * J-bend + barb), same mechanism as plugin-websearch's nav icon: find the nav cell
  * by label text, tag it, paint via CSS mask over currentColor.
  * @module @dsh-app/plugin-hooks/client/nav-icon
  */

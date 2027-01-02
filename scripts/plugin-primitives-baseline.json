@@ -8,7 +8,6 @@
   "plugins/plugin-hooks/src/client/hooks-section.tsx": 13,
   "plugins/plugin-market/src/client/panel.tsx": 2,
   "plugins/plugin-market/src/client/skills-tab.tsx": 1,
-  "plugins/plugin-mcp/src/client/mcp-section.tsx": 12,
   "plugins/plugin-memory/src/client/memory-section.tsx": 1,
   "plugins/plugin-ppt/src/client/ppt-entry.tsx": 1,
   "plugins/plugin-presets/src/client/presets-section.tsx": 2,

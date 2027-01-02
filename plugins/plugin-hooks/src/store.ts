@@ -1,7 +1,7 @@
 /**
  * The persisted store: `$DSH_HOME/storages/dsh-app-plugin-hooks/config.json`.
- * Same discipline as plugin-mcp: shell rewrites the overlay every start so
- * this file is the only durable truth; reads validate+degrade (invalid
+ * Same discipline as plugin-websearch's store: the overlay is not a durable
+ * store, so this file is the only durable truth; reads validate+degrade (invalid
  * entries kept aside and re-attached on save so hand-edits are never lost);
  * writes are atomic (tmp+rename). The absolute-configPath check lives here
  * (node:path; wire.ts stays browser-pure).

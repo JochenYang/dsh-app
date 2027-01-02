@@ -1,6 +1,7 @@
 /**
- * Dynamic mount manager for hooks bridges — same pattern as plugin-mcp's
- * mount but simpler (no tool counting, no env resolution). One loader entry
+ * Dynamic mount manager for hooks bridges — the pattern the suite's earlier
+ * MCP mount manager used, but simpler (no tool counting, no env resolution; that
+ * manager is gone since the kernel's own fleet took the servers over). One loader entry
  * per enabled bridge; per-entry promise chains serialize mutations; the
  * profile root the loader writes back to is reset by the harness each boot
  * (process-scoped entries), so config.json stays the only durable truth.

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "MCP servers",
-    "description": "External MCP server manager: settings-page CRUD, dynamic mounting, tools registered as mcp__<server>__<tool>."
+    "description": "Moves the servers this suite once configured onto the kernel's Connectors tab: the retired servers.json is imported once, and every configured server becomes a loader row of its own. Add, edit and remove servers under Plugins → Connectors."
   }
 }

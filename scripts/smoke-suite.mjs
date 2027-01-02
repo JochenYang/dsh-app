@@ -29,10 +29,10 @@
  *      reads);
  *   4. every dual-face plugin's client bundle is served non-empty, including
  *      plugin-effort's, whose served combo must carry its own slot code;
- *   5. the plugin-mcp dynamic-mount chain works end to end: create a stdio
- *      server pointing at scripts/fixtures/minimal-mcp-server.mjs, poll until
- *      it reports mounted with >= 1 live mcp__<server>__* tool, then delete
- *      it (leaving the store empty).
+ *   5. the kernel's own Connectors page (the `client-ui-connectors` row the
+ *      suite overlay mounts) is among the client combos the index advertises
+ *      — the suite's MCP settings page is retired, so that tab is where
+ *      custom MCP servers are managed.
  *
  * The probe always runs against a THROWAWAY DSH_HOME (temp dir) — the user's
  * real ~/.dsh is never touched. Exit code 0 = all green.
@@ -60,8 +60,8 @@ const SUITE_DIRS = ['plugin-brand', 'plugin-client-ui', 'plugin-sidebar', 'plugi
 // fallback (that directory resolves for every profile).
 const SUITE_PROFILE = 'dsh-app'
 const SUITE_PROFILE_BUNDLES = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app']
-const FIXTURE = path.join(root, 'scripts', 'fixtures', 'minimal-mcp-server.mjs')
-const MCP_PREFIX = '/api/plugins/dsh-app/plugin-mcp'
+/** The kernel's custom-MCP page; mounted by the overlay, asserted by its client bundle. */
+const CONNECTORS_CLIENT = '@deepseek-ai/dsh-client-ui-connectors/client.js'
 
 /**
  * Bundled-template floor for the PPT catalog. 30 templates ship today; the
@@ -422,102 +422,6 @@ async function probeWebSearch(base) {
     (st?.resultCount ?? 0) > 0, `${st?.resultCount ?? 0} sources${st?.error === undefined ? '' : ` err=${st.error}`}`)
 }
 
-/**
- * End-to-end dynamic-mount verification: create → poll for mounted+tools →
- * delete → confirm gone. Uses a throwaway serverName so a re-run is clean.
- */
-async function probeMcpChain(base) {
-  const serverName = 'smokeecho'
-  const created = await postJson(base, `${MCP_PREFIX}/server/create`, {
-    serverName,
-    transport: 'stdio',
-    command: process.execPath,
-    args: [FIXTURE],
-    enabled: true,
-  })
-  check('mcp: create smokeecho server', created.status === 200 && created.body?.ok === true,
-    `HTTP ${created.status}: ${JSON.stringify(created.body).slice(0, 200)}`)
-  if (created.status !== 200) return
-
-  const id = created.body?.value?.servers?.find(entry => entry.serverName === serverName)?.id
-  check('mcp: created entry has an id', typeof id === 'string' && id !== '')
-
-  // Tools appear after the bridge's initial handshake; poll briefly.
-  let status = null
-  const deadline = Date.now() + 20_000
-  while (Date.now() < deadline) {
-    const { body } = await getJson(base, `${MCP_PREFIX}/servers`)
-    const entry = body?.value?.servers?.find(candidate => candidate.serverName === serverName)
-    status = entry?.status ?? null
-    if (status?.state === 'mounted' && (status.toolCount ?? 0) >= 1) break
-    await new Promise((resolve) => setTimeout(resolve, 1_000))
-  }
-  check('mcp: smokeecho mounted with >=1 tool',
-    status?.state === 'mounted' && (status.toolCount ?? 0) >= 1,
-    `final status: ${JSON.stringify(status)}`)
-
-  // The edit path: update is a FULL-entry replace (the UI always submits the
-  // complete form), so fetch the view and flip enabled on it.
-  if (typeof id === 'string') {
-    const before = await getJson(base, `${MCP_PREFIX}/servers`)
-    const view = before.body?.value?.servers?.find(entry => entry.serverName === serverName)
-    const disabled = await postJson(base, `${MCP_PREFIX}/server/update`, { ...view, enabled: false })
-    check('mcp: update disables the server', disabled.status === 200 && disabled.body?.ok === true,
-      `HTTP ${disabled.status}: ${JSON.stringify(disabled.body).slice(0, 200)}`)
-    const afterUpdate = await getJson(base, `${MCP_PREFIX}/servers`)
-    const updated = afterUpdate.body?.value?.servers?.find(entry => entry.serverName === serverName)
-    check('mcp: disabled entry reports disabled status', updated?.enabled === false && updated?.status?.state === 'disabled',
-      `view: ${JSON.stringify(updated)}`)
-  }
-
-  // The JSON import path: paste-style payload with the wrapper shape, server
-  // defined by the fixture under a second name.
-  const imported = await postJson(base, `${MCP_PREFIX}/server/import`, {
-    json: JSON.stringify({
-      mcpServers: {
-        smokeecho2: { type: 'stdio', command: process.execPath, args: [FIXTURE] },
-      },
-    }),
-  })
-  check('mcp: import smokeecho2 via mcpServers JSON', imported.status === 200 && imported.body?.ok === true
-    && (imported.body?.value?.imported ?? []).includes('smokeecho2'),
-  `HTTP ${imported.status}: ${JSON.stringify(imported.body).slice(0, 200)}`)
-  // Mounting is the kernel manager's job since 0.2.2-rc.2: the write returns
-  // before the instance is connected, so this polls like the create path above
-  // instead of reading once (a single read caught `starting` and called it a
-  // failure).
-  let importedView = null
-  const importDeadline = Date.now() + 20_000
-  while (Date.now() < importDeadline) {
-    importedView = (await getJson(base, `${MCP_PREFIX}/servers`)).body?.value?.servers
-      ?.find(entry => entry.serverName === 'smokeecho2') ?? null
-    if (importedView?.status?.state === 'mounted') break
-    await new Promise((resolve) => setTimeout(resolve, 1_000))
-  }
-  check('mcp: imported server mounted', importedView?.status?.state === 'mounted', `view: ${JSON.stringify(importedView)}`)
-  await postJson(base, `${MCP_PREFIX}/server/delete`, { id: importedView?.id })
-
-  // Display-name keys auto-slug: "Smoke Echo Two" → "Smoke_Echo_Two".
-  const renamed = await postJson(base, `${MCP_PREFIX}/server/import`, {
-    json: JSON.stringify({ mcpServers: { 'Smoke Echo Two': { type: 'stdio', command: process.execPath, args: [FIXTURE] } } }),
-  })
-  const renamedTo = renamed.body?.value?.renamed ?? []
-  check('mcp: display-name import auto-slugs with a report',
-    renamed.status === 200 && (renamed.body?.value?.imported ?? []).includes('Smoke_Echo_Two')
-    && renamedTo.some(entry => entry.from === 'Smoke Echo Two' && entry.to === 'Smoke_Echo_Two'),
-  `HTTP ${renamed.status}: ${JSON.stringify(renamed.body).slice(0, 240)}`)
-  const renamedView = (await getJson(base, `${MCP_PREFIX}/servers`)).body?.value?.servers
-    ?.find(entry => entry.serverName === 'Smoke_Echo_Two')
-  await postJson(base, `${MCP_PREFIX}/server/delete`, { id: renamedView?.id })
-
-  const removed = await postJson(base, `${MCP_PREFIX}/server/delete`, { id })
-  check('mcp: delete smokeecho server', removed.status === 200 && removed.body?.ok === true,
-    `HTTP ${removed.status}: ${JSON.stringify(removed.body).slice(0, 200)}`)
-  const after = await getJson(base, `${MCP_PREFIX}/servers`)
-  check('mcp: store empty after delete',
-    !(after.body?.value?.servers ?? []).some(entry => entry.serverName === serverName))
-}
-
 // --- main --------------------------------------------------------------------
 
 async function main() {
@@ -665,7 +569,6 @@ async function main() {
       ['/api/plugins/dsh-app/plugin-archives/list', 'archives: list route'],
       ['/api/plugins/dsh-app/plugin-archives/search?q=probe', 'archives: search route'],
       ['/api/plugins/dsh-app/plugin-swarm/config', 'swarm: config route'],
-      [`${MCP_PREFIX}/servers`, 'mcp: servers route'],
       ['/api/plugins/dsh-app/plugin-hooks/hooks', 'hooks: hooks route'],
       ['/api/plugins/dsh-app/plugin-market/sources', 'market: sources route'],
       ['/api/plugins/dsh-app/plugin-presets/presets', 'presets: list route'],
@@ -747,8 +650,8 @@ async function main() {
     // the boot graph injected into the index page (a plain
     // /plugins/<id>/client.js path 404s by design). So verify the dual-face
     // scan the meaningful way: the boot graph must name every suite CLIENT
-    // package (by package name — the graph's identity), the advertised combo
-    // must include plugin-mcp's bundle, and one combo must actually serve.
+    // package (by package name — the graph's identity), the advertised combos
+    // must include the kernel's Connectors page, and one combo must serve.
     const index = await getJson(base, '/')
     const html = index.text
     // Every suite plugin with a dsh.client half (package.json dsh.client +
@@ -788,8 +691,13 @@ async function main() {
     const first = advertised[0]
     const combo = first === undefined ? undefined : (first.startsWith('/') ? first : `/${first}`)
     if (advertised.length > 0) {
-      check('client: combo bundles include plugin-mcp', comboUnion.includes('@dsh-app/plugin-mcp/client.js'))
       check('client: combo bundles include plugin-websearch', comboUnion.includes('@dsh-app/plugin-websearch/client.js'))
+      check('client: combo bundles include plugin-todo', comboUnion.includes('@dsh-app/plugin-todo/client.js'))
+      // The suite's own MCP settings page is retired; the kernel's Connectors
+      // tab replaces it, and it only loads while the overlay's
+      // `client-ui-connectors` row is in the composition the host booted.
+      check('client: combo bundles include the kernel Connectors page', comboUnion.includes(CONNECTORS_CLIENT),
+        `${CONNECTORS_CLIENT} ${comboUnion.includes(CONNECTORS_CLIENT) ? 'present' : 'absent'} from the advertised combos`)
       const served = await getJson(base, combo)
       check('client: combo bundle serves 200', served.status === 200, `HTTP ${served.status} for ${combo.slice(0, 120)}`)
     }
@@ -817,7 +725,6 @@ async function main() {
       }
     }
 
-    await probeMcpChain(base)
     await probeWebSearch(base)
 
     // Hooks bridge dynamic-mount chain: create a claude-code bridge pointing

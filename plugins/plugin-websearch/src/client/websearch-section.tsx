@@ -2,10 +2,10 @@
  * The 网络搜索 settings section.
  *
  * Three concerns, in the order the user meets them:
- * 1. **Which provider answers** — the 品牌/原生 switch. This is the page's
- *    headline control: it decides whether `ctx.web` resolves this plugin's
- *    engine chain or the upstream DeepSeek search, and it takes effect
- *    immediately (no restart).
+ * 1. **Which provider answers** — reported, not switched. Which provider
+ *    `ctx.web` resolves is the kernel's own setting (`web.searchProvider`),
+ *    written by its Web search settings page; this card shows the live source
+ *    and whether each registered source is usable.
  * 2. **The engine chain** — per-engine enable, priority, key, and a live
  *    probe. Ordering is expressed as up/down moves rather than a number
  *    field, so the list is the single source of the order.
@@ -35,7 +35,6 @@ import { isStoredKeyToken, MAX_KEYS_PER_ENGINE } from '../wire.ts'
 // Coded host messages: the code → copy tables live in a React-free module so
 // the suite can test them (a .tsx cannot be bundled by the test harness).
 import { hostMessage, providerReasonCopy, routeErrorCopy, statusLabel } from './host-message.ts'
-import { ConfirmDialog } from './confirm-dialog.tsx'
 import { NS, type WebSearchKey } from './locales.ts'
 import { PROVIDER_HINT_KEYS, PROVIDER_PRICE_KEYS, providerLabel } from './providers.ts'
 
@@ -69,7 +68,8 @@ interface ProviderView {
 interface ConfigResponse {
   readonly file: WebSearchFile
   readonly engines: readonly EngineView[]
-  readonly activeProvider: string
+  /** The provider `ctx.web` is configured with, or null when the kernel picks per request. */
+  readonly activeProvider: string | null
   readonly providers: readonly ProviderView[]
   readonly filePath: string
   readonly seamAvailable: boolean
@@ -229,7 +229,6 @@ export function WebSearchSection({ t }: WebSearchSectionProps): ReactNode {
   const [selfTestBusy, setSelfTestBusy] = useState(false)
   const [draft, setDraft] = useState<WebSearchFile | null>(null)
   const [instancesText, setInstancesText] = useState('')
-  const [confirmSwitch, setConfirmSwitch] = useState<string | null>(null)
   /** The engine whose key panel is expanded, if any. */
   const [openKey, setOpenKey] = useState<string | null>(null)
   /**
@@ -565,22 +564,11 @@ export function WebSearchSection({ t }: WebSearchSectionProps): ReactNode {
   }
 
   const ordered = [...draft.engines].sort((a, b) => a.priority - b.priority)
-  const activeLabel = providerLabel(draft.provider, t)
-
-  /** Switching the source changes what every future web_search call does, so it
-   * is the one action that asks first — and the target's own verdict rides
-   * along, so a source the host already knows is unusable says so before the
-   * user picks it. */
-  const requestSwitch = (provider: string): void => {
-    if (provider === draft.provider) return
-    setConfirmSwitch(provider)
-  }
-
-  /** The target's own verdict, in the dialog's words. */
-  const providerReason = (id: string): string | undefined => {
-    const reason = view.providers.find(item => item.id === id)?.reason
-    return reason === undefined ? undefined : providerReasonCopy(t, reason)
-  }
+  // The live source is what the seam reports — never the `provider` key of
+  // this page's own file, which is a record that decides nothing.
+  const activeLabel = view.activeProvider === null
+    ? t('ws.source.auto')
+    : providerLabel(view.activeProvider, t)
 
   return (
     <div className="dshWs-section">
@@ -597,12 +585,16 @@ export function WebSearchSection({ t }: WebSearchSectionProps): ReactNode {
       {error !== null && <div className="dshWs-banner">{error}</div>}
       {notice !== null && <div className="dshWs-noticeOk">{t(notice.key)}</div>}
 
+      {/* A status list, not a control: `web.searchProvider` is the kernel's own
+          setting, switched on its Web search settings page, and the host
+          reports the seam's live value. The list is rebuilt on every read, so
+          a switch made there shows here the next time the page loads. */}
       <div className="dshWs-card">
         <div className="dshWs-cardHead">
           <h4 className="dshWs-cardTitle">{t('ws.source.title')}</h4>
           <span className="dshWs-badge">{t('ws.source.current', { label: activeLabel })}</span>
         </div>
-        <div className="dshWs-providerRow" role="radiogroup" aria-label={t('ws.source.aria')}>
+        <ul className="dshWs-providerRow">
           {view.providers.map((provider) => {
             const label = providerLabel(provider.id, t)
             const dot = provider.state === 'ready'
@@ -612,14 +604,10 @@ export function WebSearchSection({ t }: WebSearchSectionProps): ReactNode {
               ? t('ws.provider.ready')
               : provider.state === 'unavailable' ? t('ws.provider.unavailable') : t('ws.provider.unknown')
             return (
-              <button
+              <li
                 key={provider.id}
-                type="button"
-                role="radio"
-                aria-checked={provider.selected}
+                aria-current={provider.selected ? 'true' : undefined}
                 className={`dshWs-providerCard${provider.selected ? ' dshWs-providerCardOn' : ''}`}
-                disabled={busy}
-                onClick={() => { requestSwitch(provider.id) }}
               >
                 <span className="dshWs-providerHead">
                   <span className={`dshWs-providerDot${dot}`} aria-hidden="true" />
@@ -645,11 +633,11 @@ export function WebSearchSection({ t }: WebSearchSectionProps): ReactNode {
                 {PROVIDER_PRICE_KEYS[provider.id] === undefined
                   ? null
                   : <span className="dshWs-providerMeta">{t(PROVIDER_PRICE_KEYS[provider.id])}</span>}
-              </button>
+              </li>
             )
           })}
-        </div>
-        <p className="dshWs-hint">{t('ws.provider.ownedHere')}</p>
+        </ul>
+        <p className="dshWs-hint">{t('ws.provider.switchElsewhere')}</p>
       </div>
 
       <div className="dshWs-card">
@@ -1053,37 +1041,6 @@ export function WebSearchSection({ t }: WebSearchSectionProps): ReactNode {
       </div>
 
       <p className="dshWs-path">{t('ws.path', { path: view.filePath })}</p>
-
-      <ConfirmDialog
-        open={confirmSwitch !== null}
-        title={t('ws.confirm.title')}
-        message={confirmSwitch === null ? '' : (() => {
-          const target = confirmSwitch
-          const label = providerLabel(target, t)
-          const reason = providerReason(target)
-          // Named by the target's own label: there are three sources now, and a
-          // two-way sentence told everyone switching to the Search API that the
-          // BRAND chain would answer.
-          const base = t('ws.confirm.toProvider', { label })
-          const warn = reason === undefined ? '' : `
-
-${t('ws.confirm.warn', { label, reason })}`
-          return `${base}${warn}
-
-${t('ws.confirm.ask')}`
-        })()}
-        confirmLabel={t('ws.confirm.switch')}
-        cancelLabel={t('ws.cancel')}
-        busy={busy}
-        onConfirm={() => {
-          const provider = confirmSwitch
-          setConfirmSwitch(null)
-          if (provider !== null && draft !== null) {
-            void save({ ...draft, provider }, instancesText, 'ws.notice.providerSwitched')
-          }
-        }}
-        onClose={() => { setConfirmSwitch(null) }}
-      />
     </div>
   )
 }

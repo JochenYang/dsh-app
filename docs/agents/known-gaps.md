@@ -12,6 +12,12 @@ a short summary and points here.
   API, and nothing in the suite stores a shell-level preference through it. Do not wire either on the strength
   of the TODO; the header is left as it is until a consumer exists. `plugin-client-ui`'s slot ids come and go —
   verify against the running UI (`probe-settings-nav.cjs`) before wiring a new one.
+- **No suite plugin's log line reaches the desktop kernel log** (measured 2027-01-01 on the 0.4.0-rc.2 line:
+  across every `dsh-server-*.log` on the development machine, lines from kernel packages are there —
+  `[llm-deepseek-api-key] …` — and not one `[plugin-…]` line from a suite plugin is, at any level, so the
+  诊断 page's log tail and the startup-log collector never show what the suite warns about; `plugin-mcp`'s
+  migration warnings included). The cause is not yet located (the shell's sink in `src/main/server.ts`, or how
+  the Loader labels a profile-loaded plugin's logger) and the fix is shell-side, so it needs a shell release.
 - **Desktop actions ride the shell's own protocol route** (`src/main/shell-actions.ts`,
   `dsh-app://app/__dsh-app/action/<name>`, inside the loaded origin — no port, no kernel child). A
   Node child cannot reach the scheme, so `plugin-brand` hands the client coordinates and the

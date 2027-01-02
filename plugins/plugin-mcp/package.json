@@ -1,7 +1,7 @@
 {
   "name": "@dsh-app/plugin-mcp",
-  "description": "DSH APP MCP settings page: CRUD over the kernel mcp-manager row's config.servers (written through the kernel config editor), status from ctx.mcpManager, and a one-time import of the retired servers.json. It mounts nothing itself: 0.2.2-rc.2's dsh-mcp-manager owns the fleet.",
-  "version": "0.3.4",
+  "description": "DSH APP MCP migration (host only): the suite's MCP settings page is retired in favour of the kernel's Connectors tab; this plugin runs the two one-time moves that bring a user's servers to where that tab sees them — the retired servers.json into the mcp-manager row's config.servers, and every profile-written config.servers entry onto a loader row of its own.",
+  "version": "0.3.5",
   "icon": "./icon.svg",
   "type": "module",
   "main": "lib/index.js",
@@ -11,25 +11,12 @@
       "types": "./lib/index.d.ts",
       "default": "./lib/index.js"
     },
-    "./client": {
-      "types": "./lib/client.d.ts",
-      "default": "./lib/client.js"
-    },
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
-    },
-    "client": {
-      "inject": [
-        "@deepseek-ai/dsh-client-locale",
-        "@deepseek-ai/dsh-client-ui-renderer",
-        "@deepseek-ai/dsh-client-ui-settings",
-        "@deepseek-ai/dsh-client-ui-slots"
-      ],
-      "platform": "web"
     }
   },
   "files": [
@@ -45,28 +32,13 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "~4.3.0",
-    "@deepseek-ai/dsh-client-connection": "^0.4.0-rc.2",
-    "@deepseek-ai/dsh-client-locale": "^0.4.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-primitives": "^0.4.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-renderer": "^0.4.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-settings": "^0.4.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-slots": "^0.4.0-rc.2",
     "@deepseek-ai/dsh-home-paths": "^0.4.0-rc.2",
-    "@deepseek-ai/schemastery": "^3.20.1",
-    "react": "^19.3.1"
+    "@deepseek-ai/schemastery": "^3.20.1"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.3.0",
-    "@deepseek-ai/dsh-client-connection": "^0.4.0-rc.2",
-    "@deepseek-ai/dsh-client-locale": "^0.4.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-primitives": "^0.4.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-renderer": "^0.4.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-settings": "^0.4.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-slots": "^0.4.0-rc.2",
     "@deepseek-ai/dsh-home-paths": "^0.4.0-rc.2",
     "@deepseek-ai/schemastery": "3.20.1",
-    "@types/react": "~19.3.2",
-    "@types/react-dom": "~19.3.0",
     "esbuild": "^0.28.2",
     "typescript": "^5.7.2"
   },

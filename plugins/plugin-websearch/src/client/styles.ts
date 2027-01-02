@@ -378,13 +378,16 @@ const cssText = `
   line-height: 20px;
   text-align: center;
 }
-/* Provider choice cards: a radio-style pair that carries its own status, so
- * "which source answers" and "is that source usable" read as one decision
- * instead of a switch plus a separate badge the user has to connect. */
+/* Provider status cards: each source with its own status, so "which source
+ * answers" and "is that source usable" read as one fact. A list, not a
+ * control — the source is switched on the kernel's own settings page. */
 .dshWs-providerRow {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 .dshWs-providerCard {
   display: flex;
@@ -396,12 +399,7 @@ const cssText = `
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 10px;
   background: var(--dsw-alias-bg-layer-2);
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
-  color: inherit;
 }
-.dshWs-providerCard:disabled { cursor: not-allowed; opacity: 0.75; }
 .dshWs-providerCardOn {
   border-color: var(--dsw-alias-brand-primary);
   box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary);

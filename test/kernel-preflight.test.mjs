@@ -220,14 +220,17 @@ test('a host service id the target dropped is a blocker', () => {
   // The host-side twin of a slot, and the 0.2.2 break itself: rc.2 renamed the
   // Office provider's service id, and every `ctx.officeToPdf.…` call became a
   // property read on `undefined` in the plugins whose build does not type check.
+  // The id scanned for is one the suite reads through `ctx.get` today
+  // (`sessions`, plugin-archives): the scan only sees that spelling, so the
+  // sample has to be a live use, not the historical one.
   const dir = checkout({
     'packages/tooling/dsh-tools/package.json': manifest('@deepseek-ai/dsh-tools'),
     'packages/tooling/dsh-tools/src/index.ts': 'export const nothingWeUse = 1\n',
     'packages/tooling/dsh-tools/src/context.ts': "declare module '@deepseek-ai/cordis' {\n  interface Context {\n    tools: unknown\n  }\n}\n",
   })
   const { report } = run(['--dir', dir])
-  const finding = report.findings.find((item) => item.check === 'services' && item.subject === 'officeKit')
-  assert.ok(finding, 'the renamed service must be reported')
+  const finding = report.findings.find((item) => item.check === 'services' && item.subject === 'sessions')
+  assert.ok(finding, 'the dropped service must be reported')
   assert.equal(finding.severity, 'blocker')
   // A name the baseline never declared (cordis's own members) must not be
   // reported: that would blame the line for the scan's own blind spot.

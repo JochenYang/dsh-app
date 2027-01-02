@@ -30,6 +30,9 @@ function fakeEditor(): { editor: ConfigEditorLike, document: Record<string, unkn
       for (const key of Object.keys(document)) Reflect.deleteProperty(document, key)
       Object.assign(document, next)
     },
+    insert: async () => {
+      throw new Error('the legacy import never appends a row')
+    },
   }
   return { editor, document, writes: () => writes }
 }
@@ -106,7 +109,7 @@ describe('importing', () => {
       const file = join(dir, 'servers.json')
       writeFileSync(file, LEGACY)
       const fake = fakeEditor()
-      const store = new McpStore(() => fake.editor, true)
+      const store = new McpStore(() => fake.editor)
       await importLegacyServers(store, file, () => {})
       const stored = fake.document.servers as Record<string, Record<string, unknown>>
       assert.deepEqual(Object.keys(stored).sort(), ['github', 'web'])
@@ -126,7 +129,7 @@ describe('importing', () => {
       const file = join(dir, 'servers.json')
       writeFileSync(file, LEGACY.replace('"enabled": true', '"enabled": false'))
       const fake = fakeEditor()
-      const store = new McpStore(() => fake.editor, true)
+      const store = new McpStore(() => fake.editor)
       const { lines, log } = logs()
       await importLegacyServers(store, file, log)
       const stored = fake.document.servers as Record<string, Record<string, unknown>>
@@ -145,16 +148,22 @@ describe('importing', () => {
       const file = join(dir, 'servers.json')
       writeFileSync(file, LEGACY)
       const fake = fakeEditor()
-      const store = new McpStore(() => fake.editor, true)
+      const store = new McpStore(() => fake.editor)
       await store.importAll([{ id: 'github', serverName: 'github', transport: 'stdio', enabled: true, command: 'npx' },
         { id: 'web', serverName: 'web', transport: 'streamable-http', enabled: false, url: 'https://x/mcp' }])
       const before = fake.writes()
       await importLegacyServers(store, file, () => {})
       assert.equal(fake.writes(), before, 'no write when nothing is missing')
-      // Retired even without a write: the import runs before the page exists, so
-      // a file left behind re-creates a server the user deletes from the page.
+      // Retired even without a write: the import runs before anything can show
+      // the fleet, so a file left behind re-creates a server the user removed
+      // under Connectors (which edits the map through the same editor).
       assert.equal(existsSync(file), false, 'the source is retired')
-      await store.remove('github')
+      // Removed the way any other writer would remove it: through the editor.
+      await fake.editor.edit({ options: { id: MANAGER_ROW_ID } }, (current) => {
+        const servers = { ...(current.servers as Record<string, unknown>) }
+        Reflect.deleteProperty(servers, 'github')
+        return { ...current, servers }
+      })
       await importLegacyServers(store, `${file}`, () => {})
       assert.equal(Object.hasOwn(fake.document.servers as object, 'github'), false, 'a deleted server stays deleted')
     } finally {
@@ -166,7 +175,7 @@ describe('importing', () => {
     const dir = scratch()
     try {
       const fake = fakeEditor()
-      const store = new McpStore(() => fake.editor, true)
+      const store = new McpStore(() => fake.editor)
       await importLegacyServers(store, join(dir, 'absent.json'), () => {})
       assert.equal(fake.writes(), 0)
     } finally {

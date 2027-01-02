@@ -2,11 +2,12 @@
  * The persisted store:
  * `$DSH_HOME/storages/dsh-app-plugin-websearch/config.json`.
  *
- * The desktop shell rewrites the loader overlay on every server start, so
- * this file is the single durable source of truth for the user's engine
- * order, keys and provider choice. Reads validate and DEGRADE (fall back to
+ * The loader overlay is not a durable store, so this file is the single
+ * durable source of truth for the user's engine order and keys (its `provider`
+ * key is a record that decides nothing: the live source is the kernel's own
+ * `web.searchProvider` setting). Reads validate and DEGRADE (fall back to
  * the defaults with a warning) instead of failing the boot — the same
- * discipline as plugin-mcp's store. Writes are atomic (tmp + rename).
+ * discipline as plugin-hooks' store. Writes are atomic (tmp + rename).
  *
  * Secret hygiene: `apiKeys` entries may be `$ENV:NAME` references (resolved at
  * call time, never persisted resolved); literal values are allowed (the file

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "MCP 服务器",
-    "description": "外部 MCP 服务器管理：设置页增删改、动态挂载，工具以 mcp__<server>__<tool> 注册。"
+    "description": "把本套件早先配置的 MCP 服务器迁移到内核的「连接器」页：旧 servers.json 一次性导入，已配置的服务器逐个挪成独立的加载行。日常增删改在「插件 → 连接器」里进行。"
   }
 }

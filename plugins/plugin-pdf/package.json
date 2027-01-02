@@ -1,7 +1,7 @@
 {
   "name": "@dsh-app/plugin-pdf",
-  "description": "DSH APP PDF suite: reads workspace PDFs as material (pdf_read) and authors/validates/renders a structured PDF project (*.pdf.json) with pdf_write, read-only pdf_check and pdf_render; pdf_edit changes the PAGES and metadata of an existing workspace PDF (keep/remove pages, rotate, append other PDFs, set title/author/subject/keywords) without touching the source file; office_to_pdf converts an existing Office document (*.doc/*.docx/*.xls/*.xlsx/*.ppt/*.pptx) into a PDF through the application's own on-demand LibreOffice engine. A PDF capsule in the shared office-suite bar (container class dshOfficeBar, data-office-format=\"pdf\", injected after the composer card) toggles a per-session PDF mode; the dsh-pdf skill pins the workflow.",
-  "version": "0.3.3",
+  "description": "DSH APP PDF suite: reads workspace PDFs as material (pdf_read) and authors/validates/renders a structured PDF project (*.pdf.json) with pdf_write, read-only pdf_check and pdf_render; pdf_edit changes the PAGES and metadata of an existing workspace PDF (keep/remove pages, rotate, append other PDFs, set title/author/subject/keywords) without touching the source file. Converting an existing Office document to PDF is the kernel's own document_convert, which the dsh-pdf skill points at. A PDF capsule in the shared office-suite bar (container class dshOfficeBar, data-office-format=\"pdf\", injected after the composer card) toggles a per-session PDF mode; the dsh-pdf skill pins the workflow.",
+  "version": "0.3.4",
   "icon": "./icon.svg",
   "type": "module",
   "main": "lib/index.js",
@@ -60,7 +60,6 @@
     "@deepseek-ai/dsh-client-ui-session": "^0.4.0-rc.2",
     "@deepseek-ai/dsh-client-ui-slots": "^0.4.0-rc.2",
     "@deepseek-ai/dsh-home-paths": "^0.4.0-rc.2",
-    "@deepseek-ai/dsh-office-kit": "^0.4.0-rc.2",
     "@deepseek-ai/dsh-system-prompt": "^0.4.0-rc.2",
     "@deepseek-ai/dsh-tools": "^0.4.0-rc.2",
     "react": "^19.3.1"
@@ -77,7 +76,6 @@
     "@deepseek-ai/dsh-client-ui-session": "^0.4.0-rc.2",
     "@deepseek-ai/dsh-client-ui-slots": "^0.4.0-rc.2",
     "@deepseek-ai/dsh-home-paths": "^0.4.0-rc.2",
-    "@deepseek-ai/dsh-office-kit": "^0.4.0-rc.2",
     "@deepseek-ai/dsh-scope": "^0.4.0-rc.2",
     "@deepseek-ai/dsh-session-data": "^0.4.0-rc.2",
     "@deepseek-ai/dsh-system-prompt": "^0.4.0-rc.2",

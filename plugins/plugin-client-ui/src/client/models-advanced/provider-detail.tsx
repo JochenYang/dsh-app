@@ -35,7 +35,7 @@ import type { ReactNode } from 'react'
 import type { SettingsNamespaceView, SettingsPathOpView } from '@deepseek-ai/dsh-api-remotes/client'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { Button, Input, Menu, Modal, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { defaultReasoningEfforts, formatCapacity, getPath, modelRowFailure } from './fields.ts'
+import { formatCapacity, getPath, modelRowFailure } from './fields.ts'
 import type { ModelDraft } from './fields.ts'
 import { enrichDraftsFromModelsDev, fetchModelsDev } from './models-dev.ts'
 import { ModelDialog } from './model-dialog.tsx'
@@ -86,9 +86,12 @@ function mergeModelRows(existing: readonly ModelDraft[], additions: readonly Mod
   return next
 }
 
-/** Which dialog is open, if any. */
+/**
+ * Which dialog is open, if any. There is no "add a model" dialog: adding and
+ * removing models is the official Models page's job, and this page edits what
+ * it cannot express on a model that already exists.
+ */
 type DialogState =
-  | { readonly kind: 'add' }
   | { readonly kind: 'model'; readonly index: number }
   | { readonly kind: 'override'; readonly id: string }
   | null
@@ -578,16 +581,6 @@ export function ProviderDetail(props: ProviderDetailProps): ReactNode {
 
   const dialogProps = (() => {
     if (dialog === null) return undefined
-    if (dialog.kind === 'add') {
-      return {
-        title: t('adv.models.addTitle'),
-        row: row.entry.declared === true
-          ? { id: '', ...(defaultReasoningEfforts() as ModelDraft) }
-          : { id: '' },
-        lockedId: false,
-        handDeclared: row.entry.declared === true,
-      }
-    }
     if (dialog.kind === 'model') {
       return {
         title: t('adv.models.editTitle'),
@@ -606,9 +599,7 @@ export function ProviderDetail(props: ProviderDetailProps): ReactNode {
 
   const applyDialog = (edited: ModelDraft): void => {
     if (dialog === null) return
-    if (dialog.kind === 'add') {
-      writeModels([...models, edited])
-    } else if (dialog.kind === 'model') {
+    if (dialog.kind === 'model') {
       writeModels(models.map((model, at) => at === dialog.index ? edited : model))
     } else {
       setOverridesDraft({ ...overrides, [dialog.id]: overrideFields(edited) })
@@ -765,11 +756,6 @@ export function ProviderDetail(props: ProviderDetailProps): ReactNode {
                         />
                       )}
                     />
-                    <Button
-                      type="button" variant="outline" size="sm" icon={<IconPlus />}
-                      disabled={disabled}
-                      onClick={() => { setDialog({ kind: 'add' }) }}
-                    >{t('adv.list.addManual')}</Button>
                   </>
                 ) : null}
               </div>
@@ -784,14 +770,11 @@ export function ProviderDetail(props: ProviderDetailProps): ReactNode {
               ? (
                 models.length === 0
                   ? (
+                    // Adding and removing models is the official Models page's
+                    // job; an empty list has nothing for this page to edit.
                     <div className="dshAma-modelEmpty">
                       <IconInfo />
                       <span>{t('adv.models.hint.declaredEmpty')}</span>
-                      <button
-                        type="button" className="dshAma-linkBtn"
-                        disabled={disabled}
-                        onClick={() => { setDialog({ kind: 'add' }) }}
-                      >{t('adv.list.addManual')}</button>
                     </div>
                   )
                   : (
@@ -871,15 +854,6 @@ export function ProviderDetail(props: ProviderDetailProps): ReactNode {
                                     aria-label={t('adv.models.editAria', { id: id === '' ? t('adv.list.unnamed') : id })}
                                     disabled={disabled}
                                     onClick={() => { setDialog({ kind: 'model', index }) }}
-                                  />
-                                </Tooltip>
-                                <Tooltip label={t('adv.list.removeModel', { index: index + 1 })} side="top">
-                                  <Button
-                                    type="button" variant="ghost" size="sm" icon={<IconTrash />}
-                                    className="dshAma-iconAction dshAma-iconDanger"
-                                    aria-label={t('adv.list.removeModel', { index: index + 1 })}
-                                    disabled={disabled}
-                                    onClick={() => { writeModels(models.filter((_model, at) => at !== index)) }}
                                   />
                                 </Tooltip>
                               </div>
@@ -1008,7 +982,7 @@ export function ProviderDetail(props: ProviderDetailProps): ReactNode {
         ? null
         : (
           <ModelDialog
-            key={`${dialog.kind}:${dialog.kind === 'model' ? String(dialog.index) : dialog.kind === 'override' ? dialog.id : 'new'}`}
+            key={`${dialog.kind}:${dialog.kind === 'model' ? String(dialog.index) : dialog.id}`}
             t={t}
             title={dialogProps.title}
             row={dialogProps.row}
@@ -1016,7 +990,7 @@ export function ProviderDetail(props: ProviderDetailProps): ReactNode {
             handDeclared={dialogProps.handDeclared}
             api={routeApi}
             disabled={disabled}
-            takenIds={dialog.kind === 'add' ? modelIds : new Set()}
+            takenIds={new Set()}
             onClose={() => { setDialog(null) }}
             onApply={applyDialog}
           />

@@ -8,7 +8,7 @@ ordered and worded the way they are; the code is `plugins/plugin-swarm/src/index
 
 | | batch (`swarm`) | Agent Teams (`spawn_teammate` + task board) |
 |---|---|---|
-| Owner | this suite (`plugin-swarm`) | upstream bundle (`@deepseek-ai/dsh-experimental-agent-team-profile`) |
+| Owner | this suite (`plugin-swarm`) | upstream rows (`agent-team` / `tool-agent-team` in `dsh-base`, `ui-agent-team` in `dsh-web-app`; the former `dsh-experimental-agent-team-profile` bundle is retired upstream) |
 | Shape | one call fans out N self-contained tasks | Lead + durable named teammates over a shared task board |
 | Ordering | none — items are independent by contract | `blocked_by` on `team_task_create`, enforced by the kernel (`taskReady`, `TEAM_TASK_BLOCKED`) |
 | Lifetime | one shot; `childId` + `resume_entries` for follow-ups. Inside a `run_code` program the batch detaches into a host background job (see below) | durable; `send_message` steers or wakes a member |

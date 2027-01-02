@@ -2,7 +2,8 @@
  * Settings-page API on the shared Connection `/api` channel, under
  * `/api/plugins/dsh-app/plugin-websearch`:
  *   GET  /config        — the masked config + per-engine status + active provider
- *   POST /config/save   — validate + persist + re-point the live provider
+ *   POST /config/save   — validate + persist the chain (which provider answers
+ *                         is the kernel's own setting; nothing here writes it)
  *   POST /engine/test   — probe ONE engine (or all of them) with a real query
  *   POST /selftest      — run one search through `ctx.web.search` itself,
  *                         plus the fetch transport's network verdict
@@ -13,10 +14,11 @@
  * literal apiKey values (never returned to the client); an update carrying the
  * mask sentinel keeps the stored value.
  *
- * Isolation note: the transport helpers below intentionally mirror
- * plugin-mcp's routes.ts instead of being shared — each suite plugin bundles
- * standalone (esbuild, no cross-plugin runtime imports), so a shared util
- * would be a new package for ~40 lines.
+ * Isolation note: the transport helpers below intentionally mirror those of
+ * the suite's other settings-page plugins (plugin-hooks' routes.ts) instead of
+ * being shared — each suite plugin bundles standalone (esbuild, no
+ * cross-plugin runtime imports), so a shared util would be a new package for
+ * ~40 lines.
  *
  * @module @dsh-app/plugin-websearch/routes
  */
@@ -62,15 +64,6 @@ export interface ProbeResult {
 
 /** The host services the routes need. */
 export interface RouteDeps {
-  /**
-   * Re-point `ctx.web`'s configured search provider at the saved choice.
-   *
-   * The seam's config field is a read-only volatile reference, so the write
-   * goes through the kernel's own config editor — the path its settings pages
-   * take — and is therefore async. A rejection is a save the host could not
-   * apply, which the route reports instead of acknowledging silently.
-   */
-  applyProviderChoice(file: WebSearchFile): Promise<void>
   /** Run one engine against a real query. Throws on failure. */
   probe(id: string, query: string): Promise<ProbeResult>
   /** Whether an error is the chain's "everything failed" signal. */
@@ -190,15 +183,16 @@ async function readJsonBody(request: Request): Promise<Record<string, unknown>> 
  *   is registered. Passed in rather than assumed: the banner it drives is the
  *   only signal that the chain cannot run at all.
  * @param activeProvider - the id `ctx.web` is configured with right now, as the
- *   seam reports it. It is what the page marks as active AND what the file
- *   reflects back: the loader row is the authority on which provider answers,
- *   so a stale stored preference must never be echoed as the current choice.
+ *   seam reports it, or null when none is configured and the kernel picks per
+ *   request. It is what the page marks as active: the loader row is the
+ *   authority on which provider answers, so a stale stored preference must
+ *   never be echoed as the current choice.
  * @param availability - the seam's registry, or undefined when unreadable.
  */
 export function buildView(
   store: WebSearchStore,
   seamAvailable: boolean,
-  activeProvider: string,
+  activeProvider: string | null,
   resolveKeys: (entry: EngineEntry) => string[],
   unresolvedKeys: (entry: EngineEntry) => number,
   availability: ReadonlyMap<string, boolean> | undefined,
@@ -242,8 +236,10 @@ export function buildView(
   return {
     // `provider` follows the seam, not the stored preference: the two drift
     // apart when the loader row was edited outside this page, and echoing the
-    // stored value would then hide the drift.
-    file: { ...file, provider: activeProvider, engines: maskEngines(file.engines) },
+    // stored value would then hide the drift. With nothing configured the
+    // stored value is echoed only to keep the file well-formed — it decides
+    // nothing, and `activeProvider: null` is what the page reads.
+    file: { ...file, provider: activeProvider ?? file.provider, engines: maskEngines(file.engines) },
     engines,
     activeProvider,
     providers: buildProviderStatuses(file, seamAvailable, activeProvider, availability),
@@ -280,7 +276,7 @@ export function buildView(
 export function buildProviderStatuses(
   file: WebSearchFile,
   seamAvailable: boolean,
-  activeProvider: string,
+  activeProvider: string | null,
   availability: ReadonlyMap<string, boolean> | undefined,
 ): ProviderStatus[] {
   const enginesReady = activeEngines(file).length > 0
@@ -359,17 +355,14 @@ export function registerWebSearchRoutes(
   store: WebSearchStore,
   deps: RouteDeps,
 ): () => Promise<void> {
-  const respond = (): Response => {
-    const file = store.load()
-    return ok(buildView(
-      store,
-      deps.seamAvailable(),
-      deps.activeProviderId() ?? file.provider,
-      deps.resolveKeys,
-      deps.unresolvedKeys,
-      deps.providerAvailability(),
-    ))
-  }
+  const respond = (): Response => ok(buildView(
+    store,
+    deps.seamAvailable(),
+    deps.activeProviderId() ?? null,
+    deps.resolveKeys,
+    deps.unresolvedKeys,
+    deps.providerAvailability(),
+  ))
 
   /** Map one body-read/validation failure onto its status + coded message. */
   const bodyFailure = (error: unknown): Response => {
@@ -412,20 +405,11 @@ export function registerWebSearchRoutes(
             // of ten and have `validateEngine` silently drop the typed key.
             const merged = { ...body, engines: unmaskEngines(body.engines, existing.engines) }
             assertKeysWellFormed(merged.engines)
-            const file = store.save(merged)
-            // The store write is this page's record; the seam's configured
-            // provider belongs to the loader. Re-pointing it is a write to the
-            // profile patch through the kernel's config editor, so it can fail
-            // on its own — and a page that acknowledged the save would then
-            // show a source that never took effect.
-            try {
-              await deps.applyProviderChoice(file)
-            } catch (error) {
-              return fail(502, 'provider', {
-                code: 'provider.switchFailed',
-                text: error instanceof Error ? error.message : String(error),
-              })
-            }
+            // The store write is this page's record of the chain only: which
+            // provider answers `web_search` is `web.searchProvider`, a loader
+            // field the kernel's own Web search settings page writes. The
+            // `provider` key rides along unchanged and decides nothing.
+            store.save(merged)
             deps.clearCache()
           } catch (error) {
             if (error instanceof WebSearchValidationError) {

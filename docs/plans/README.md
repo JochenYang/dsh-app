@@ -20,7 +20,7 @@
 | [kernel-0.2.2-rc.5-upgrade.md](kernel-0.2.2-rc.5-upgrade.md) | 0.2.2-rc.5 补丁跟随：dsh-web 等内部改动，无适配 |
 | [kernel-0.4.0-alpha.1-preflight.md](kernel-0.4.0-alpha.1-preflight.md) | 0.4.0-alpha.1 预适配：辅助模型/workspace 多目录/pi-ai 1.11/会话存储 v3 等；2 blocker（新 peer、cordis 范围）+ 2 ADAPT，零代码改动（superseded，已在 rc.1 上执行） |
 | [kernel-0.4.0-rc.1-upgrade.md](kernel-0.4.0-rc.1-upgrade.md) | 0.3.0-rc.5 → 0.4.0-rc.1 换线：cordis 冒号服务键、session-stop 载荷、WorkspaceFileScope roots、dsh-llm/types、ui-commands 类型与 client-ui 类型工程拆分；9 插件抬版本 |
-| [kernel-0.4.0-rc.2-upgrade.md](kernel-0.4.0-rc.2-upgrade.md) | 0.4.0-rc.1 → 0.4.0-rc.2 跟随：POSIX 新建文本文件 0644、turn-tail 分支门、窗口控件留白收窄，均不碰套件接触面，零代码适配；附套件与上游的重合面复核 |
+| [kernel-0.4.0-rc.2-upgrade.md](kernel-0.4.0-rc.2-upgrade.md) | 0.4.0-rc.1 → 0.4.0-rc.2 跟随：POSIX 新建文本文件 0644、turn-tail 分支门、窗口控件留白收窄，均不碰套件接触面，零代码适配；§7 套件与上游的重合面复核，§8 收敛执行（退 office_to_pdf / 搜索来源切换 / 模型增删行，MCP 页换成内核连接器页 + 一次性迁移器） |
 | [kernel-0.3.0-alpha.1-preflight.md](kernel-0.3.0-alpha.1-preflight.md) | 0.3.0 预适配：私有宿主握手、单一 office 技能、共享搜索过滤器；alpha.2 增量（Node 24.22.3 下限、cordis 4.2 预发布）；alpha.3 增量（React 19、`/client` 动态包、bundle 行包解析）；alpha.4 增量（session 数据层拆分、projection cache 读面删除、三条新 peer）；0.3.0-alpha.1 增量（exec-host 改名、`desktopFiles`/`models` Remote、`exec.parent` 变对象）（superseded，已在 rc.1 上执行） |
 | [kernel-0.3.0-rc.1-upgrade.md](kernel-0.3.0-rc.1-upgrade.md) | 0.2.2-rc.5 → 0.3.0-rc.1 换线：壳层下发启动凭据、办公技能并为一个、会话数据层与三处 Remote/字段改名；执行时另发现 kit 钉版 0.2.5、主运行时 Node、swarm 能力标志与两处导出门禁失明 |
 | [kernel-0.3.0-rc.2-upgrade.md](kernel-0.3.0-rc.2-upgrade.md) | 0.3.0-rc.1 → 0.3.0-rc.2 跟随：消费包仅注释 diff；Computer Use 进内置默认关（归上游）；预检 --dir 对 workspace 规格崩溃已修 |

@@ -30,7 +30,9 @@ const BASELINE = {
   'plugin-image': 4,
   'plugin-hooks': 2,
   'plugin-market': 1,
-  'plugin-mcp': 1,
+  // Zero: the settings page that carried the one boundary cast is retired; the
+  // host-only migration reads both kernel services through structural slices.
+  'plugin-mcp': 0,
   'plugin-memory': 24,
   // 10: the pdf_edit tool answers a summary whose readonly arrays cannot be
   // assigned to JsonValue directly, so the one boundary cast follows the same

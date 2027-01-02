@@ -35,7 +35,6 @@ interface Harness {
   readonly routes: ReadonlyMap<string, CapturedRoute>
   readonly call: (path: string, init?: RequestInit) => Promise<{ status: number, body: Record<string, unknown> }>
   readonly store: WebSearchStore
-  readonly providerChoices: string[]
 }
 
 const dirs: string[] = []
@@ -52,9 +51,7 @@ function harness(overrides: Partial<RouteDeps> = {}): Harness {
     },
   }
   const store = new WebSearchStore(dir, () => undefined)
-  const providerChoices: string[] = []
   const deps: RouteDeps = {
-    applyProviderChoice: async (file) => { providerChoices.push(file.provider) },
     clearCache: () => undefined,
     isChainExhausted: () => false,
     probe: async () => ({ latencyMs: 12, resultCount: 3 }),
@@ -79,7 +76,6 @@ function harness(overrides: Partial<RouteDeps> = {}): Harness {
   return {
     routes,
     store,
-    providerChoices,
     call: async (path, init) => {
       const route = routes.get(path)
       assert.ok(route !== undefined, `no route registered for ${path}`)
@@ -138,40 +134,50 @@ describe('web search route registration', () => {
     assert.equal((value.engines as unknown[]).length, 5)
   })
 
-  it('persists a save, re-points the source, and drops the result cache', async () => {
+  it('persists a save and drops the result cache', async () => {
     const cleared: number[] = []
-    const { call, store, providerChoices } = harness({ clearCache: () => { cleared.push(1) } })
+    const { call, store } = harness({ clearCache: () => { cleared.push(1) } })
     const { status, body } = await call(`${ROUTE_PREFIX}/config/save`, post({ provider: OFFICIAL_PROVIDER_ID, maxResults: 3 }))
     assert.equal(status, 200)
     assert.equal(body.ok, true)
     assert.equal(store.load().provider, OFFICIAL_PROVIDER_ID)
     assert.equal(store.load().maxResults, 3)
-    assert.deepEqual(providerChoices, [OFFICIAL_PROVIDER_ID])
     assert.equal(cleared.length, 1)
   })
 
-  it('accepts the Search API provider as a saved choice', async () => {
-    // Before 0.2.1 the validator knew only `deepseek-official`, so picking the
-    // line's new Search API card quietly persisted the brand id instead.
+  it('accepts the Search API provider as a saved record', async () => {
+    // Before 0.2.1 the validator knew only `deepseek-official`, so the line's
+    // Search API id was quietly persisted as the brand id instead. The file
+    // format still accepts both.
     const { call, store } = harness()
     const { status } = await call(`${ROUTE_PREFIX}/config/save`, post({ provider: SEARCH_API_PROVIDER_ID }))
     assert.equal(status, 200)
     assert.equal(store.load().provider, SEARCH_API_PROVIDER_ID)
   })
 
-  it('reports a switch the host could not apply instead of acknowledging it', async () => {
-    // The store write happens first; a switch that never took effect must not
-    // come back as a plain success, or the page shows a source that is not the
-    // one answering.
-    const { call, store } = harness({
-      applyProviderChoice: async () => { throw new Error('config editor refused the write') },
-    })
-    const { status, body } = await call(`${ROUTE_PREFIX}/config/save`, post({ provider: OFFICIAL_PROVIDER_ID }))
-    assert.equal(status, 502)
-    assert.equal(body.ok, false)
-    const host = (body.error as Record<string, unknown>).host as Record<string, unknown>
-    assert.equal(host.code, 'provider.switchFailed')
-    assert.equal(store.load().provider, OFFICIAL_PROVIDER_ID)
+  it('reports the seam\'s source, never the saved record: a stored provider cannot pose as the live one', async () => {
+    // Which provider answers is `web.searchProvider`, and only the kernel's own
+    // Web search settings page writes it. This page's `provider` key is a
+    // record that decides nothing, so a save naming another provider must not
+    // make the view claim that provider is live — the earlier version wrote
+    // the saved choice back onto the loader row at every activation and undid
+    // a choice made on the kernel's page at the next start.
+    const { call } = harness()
+    const saved = await call(`${ROUTE_PREFIX}/config/save`, post({ provider: OFFICIAL_PROVIDER_ID }))
+    assert.equal(saved.status, 200)
+    const { body } = await call(`${ROUTE_PREFIX}/config`)
+    const value = body.value as Record<string, unknown>
+    assert.equal(value.activeProvider, 'dsh-app', 'the view names the provider the seam is configured with')
+    const selected = (value.providers as Array<{ id: string, selected: boolean }>).filter(provider => provider.selected)
+    assert.deepEqual(selected.map(provider => provider.id), ['dsh-app'])
+  })
+
+  it('reports no source as live when the kernel picks per request', async () => {
+    const { call } = harness({ activeProviderId: () => undefined })
+    const { body } = await call(`${ROUTE_PREFIX}/config`)
+    const value = body.value as Record<string, unknown>
+    assert.equal(value.activeProvider, null)
+    assert.equal((value.providers as Array<{ selected: boolean }>).some(provider => provider.selected), false)
   })
 
   it('rejects an unparseable save body with a coded 400', async () => {
