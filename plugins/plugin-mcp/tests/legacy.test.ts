@@ -33,6 +33,12 @@ function fakeEditor(): { editor: ConfigEditorLike, document: Record<string, unkn
     insert: async () => {
       throw new Error('the legacy import never appends a row')
     },
+    editRow: async () => {
+      throw new Error('the legacy import never rewrites a row')
+    },
+    remove: async () => {
+      throw new Error('the legacy import never removes a row')
+    },
   }
   return { editor, document, writes: () => writes }
 }

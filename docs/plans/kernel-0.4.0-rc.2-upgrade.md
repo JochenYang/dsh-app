@@ -175,24 +175,39 @@ runtime/manifest.json: dshVersion 0.4.0-rc.2, suiteVersion 5c57f5f9, channel bet
 | C 模型增删行 | `provider-detail.tsx` 模型模式删掉「添加模型」按钮（含空态按钮）与每行「删除」；空态文案指向官方「模型」页 | 官方「模型」页有「添加模型」与行删除，`自定义模型 API` 可建中转 / 自部署路由并「获取可用模型」；本页保留「拉取模型」与「从 models.dev 添加」，仍可往路由里加模型 |
 | D `plugin-mcp` | 客户端半、路由、状态模块与其测试删除；插件瘦成**宿主侧一次性迁移器**（`src/rows.ts`）；overlay 新增 `client-ui-connectors` 行（与上游自己的 bundle patch 同一行） | 设置栏第 12 行退役（编号保留不复用）；冒烟脚本删 MCP 链路探针，改断言连接器页的客户端包在启动图里 |
 
-### 8.2 迁移器怎么工作 `[实测：单测 34/34 + 真机四轮启动]`
+### 8.2 迁移器怎么工作 `[实测：单测 56/56 + 真机十三轮启动]`
 
-每次启动在 `configEditor` 与 `pluginManager` 都就绪后运行（`ctx.inject`），做完即空转：
+每次启动在 `configEditor` 与 `pluginManager` 都就绪后运行（`ctx.inject`），做完即空转。两种迁移（旧 `servers.json` 导入、条目挪成行）
+都会写 `mcp-manager` 行，所以下面的「按住」对两者同时生效，服务器原地照常运行：
 
-1. 读 `mcp-manager` 行的 **profile 覆盖**里的 `servers`（只搬 profile 写的；bundle / 部署层贡献的不动，只记一行日志）。
-2. 原条目先写进 `storages/dsh-app-plugin-mcp/row-migration.json`（0600，临时文件 + rename），再逐条：从 `servers` 删（`editor.edit`）→ `editor.insert` 行 `mcp-server-<name>`（上游连接器页同一命名）。
-3. 内核拒绝该行（行启动失败）→ 把条目原样写回 `servers`，名字记入 `failed`，以后不再尝试（否则每次启动都在卸载 / 重挂一台正常工作的服务器），但**每次启动都告警**（没有任何页面能看到 `servers` 条目了）。
-4. 条目原本是停用的 → 行插入后立刻通过 `pluginManager.setPluginEnabled` 关掉，**用 `listPlugins()` 报的完整条目 id**，并再读一次列表核验；没关掉的名字记入 `switchOff`，每次启动重试直到关掉。
-5. 状态文件里的 `entries` 用来对账：上次启动在两次写入之间被打断（条目既不在 `servers` 也没有行）→ 写回 `servers` 后本轮再搬；行已落地只欠关掉 → 本轮只补关。
-6. 干净结束时状态文件里不留任何条目正文，全空则删除。
-7. **home 层配置了 `mcp-manager` 行时整体不搬**（`$DSH_HOME/cordis.patch.yml` 里出现该行即算，含注释掉的）。内核的配置编辑器写入的是
-   「配置了这一行的最高层」，home 层有它时 `editor.edit` 改的就是所有 profile 共享的那个文件——删条目会让别的 profile 丢服务器，
-   而行只落在当前 profile。这些服务器原地照常运行，日志说明原因。
-8. `mcp-manager` 行写不进去（`servers` 里有一条非法条目时整行都不 ACTIVE，编辑器拒绝写它）→ 只中断本批：不记入 `failed`、
-   不留 pending，后面未尝试的条目原样留在 `servers`，修好那一行后下次启动照常搬。行 id 被占同样不记 `failed`（检查在任何写入之前，
-   重试零成本）。单飞锁：`ctx.inject` 在注入服务重建时会重跑回调，重入的调用并入进行中的那一次。
-
-**代价（已写进 changeset）**：行没有 `enabled` 字段，停用的服务器在迁移时会被**启动一次、随即关掉**——内核自带的连接器页插入行也是同一条路径。
+1. **home 层覆盖了 `mcp-manager` 行的配置** → 整体不搬。内核的配置编辑器写入的是「配置了这一行的最高层」，home 层有它时
+   `editor.edit` 改的就是所有 profile 共享的 `$DSH_HOME/cordis.patch.yml`——删条目会让别的 profile 丢服务器，而行只落在当前 profile。
+   判定方式是用 `yaml` 库（`dsh-config-editor` 自己用的那个）**解析** home patch，再用编辑器自己的谓词：某一项 `id` 是
+   `mcp-manager`、没有 `insert`、`name` 为空值（缺省、`""`、`null`、`~` 都算——内核写的是 `!patch.name`）或就是
+   `@deepseek-ai/dsh-mcp-manager`、且带 `config` 键。解析失败、不是列表 → 一律按「不安全」处理。第一版用正则猜 YAML，
+   `name:` 写在 `id:` 前、flow 写法、锚点、带引号的 key 都能绕过；第二版的谓词把空 `name` 判成「别的模块」（都是复审查出）。
+   **同一个判定在每次写入的回调里再跑一次**（`refuseHomeTarget`）：编辑器在两把文件锁内、`load()` 之后才调回调，回调抛错就没有
+   `commit`——批次开始时的那次判定到写入时可能已经过期，而 home patch 是每个 profile 的编辑器都会写的文件。legacy 导入的写入
+   回调同样带上这个复核。
+2. **连接器页不在组合里** → 不搬行。外壳挂它；比本插件旧的外壳 overlay 里没有这一行，搬过去的行不在任何页面上。
+   （对账先于这条按住：上次搬到一半的条目必须先收尾。）
+3. 启用的条目两次写入：从 `servers` 删（`editor.edit`——行名与 `servers` 条目同名时行启动不了，所以必须先删）→
+   `editor.insert` 行 `mcp-server-<name>`（上游连接器页同一命名）。内核拒绝该行 → 条目原样写回，记入 `failed`
+   （名字 → 条目内容的摘要），**同一个条目**不再尝试（否则每次启动都在卸载 / 重挂一台正常工作的服务器）；用户手改过的条目摘要不同，
+   会再试一次。每次启动都告警（没有任何页面能看到 `servers` 条目了）。
+4. **停用的条目全程不启动**。行没有 `enabled`，而 `insert` 一定会启动它插入的行，所以：先用一个**占位配置**（不可达的回环 URL，
+   没有可执行的东西）建行 → 通过 `pluginManager.setPluginEnabled` 关掉，**用 `listPlugins()` 报的完整条目 id** 并再读一次列表核验 →
+   最后才用 `editor.editRow` 写入真实配置（它对已停用的行只存不启）。关不掉或写不进 → 删掉占位行、把条目放回原处（仍是停用）。
+5. 原条目在第一次写入前先落进 `storages/dsh-app-plugin-mcp/row-migration.json`（0600），只有真正悬而未决的条目才留正文；
+   下次启动用它对账：两次写入之间被打断 → 写回 `servers` 后本轮再搬；行已存在时**按它正在运行的有效配置**认归属
+   （`entries()` 的 `options.config`——只有 `insert` 列出的行，`configuration().override` 是空的，第一版 fake 把它写成行配置，
+   与内核不符）：仍是占位 → 补「关掉 + 写配置」；等于原配置 → 不欠什么；**其它一律不动**——被中断后用户可能在连接器页改写了
+   这一行，关掉它或用状态文件里的旧配置盖上去都是错的——原条目从 `entries` 挪进同一状态文件的 **`conflicts`**（只存不恢复，
+   没有任何启动会读它恢复）：留在自动恢复队列里，用户之后在连接器页删掉这台服务器，再启动就会被当成「中断的迁移」写回并启动
+   （advisor 第三轮构造的场景）。只走这一条写入路径：状态文件写不进去就是真正的存储故障，磁盘上的旧副本仍会把这条认成冲突、下次重做。
+   别的模块的同名行视同「无行」：原条目写回 `servers`（它在那里照常运行），再按 id 冲突报告、不记 `failed`。
+6. `mcp-manager` 行写不进去（`servers` 里有一条非法条目时整行都不 ACTIVE）→ 只中断本批：不记入 `failed`、不留 pending。
+   行 id 被占同样不记 `failed`。单飞锁：`ctx.inject` 在注入服务重建时会重跑回调，重入的调用并入进行中的那一次。
 
 ### 8.3 安全审查与修复 `[实测]`
 
@@ -200,7 +215,7 @@ runtime/manifest.json: dshVersion 0.4.0-rc.2, suiteVersion 5c57f5f9, channel bet
 
 | 级别 | 发现 | 修复 |
 |---|---|---|
-| high | `setPluginEnabled` 传的是裸行 id；它对未知 id 不抛错、只返回 `application: 'failed'`，**停用的服务器迁移后一直运行**（真机复现：`offone` 行无 `disabled`，机器上有 2 个夹具服务器进程） | 用 `listPlugins()` 的 `entryId`（`include:mcp-server-<name>`）；读返回值并再读列表核验；失败记入 `switchOff` 每次启动重试。修复后真机：该行带 `disabled: true`，进程数 1 |
+| high | `setPluginEnabled` 传的是裸行 id；它对未知 id 不抛错、只返回 `application: 'failed'`，**停用的服务器迁移后一直运行**（真机复现：`offone` 行无 `disabled`，机器上有 2 个夹具服务器进程） | 用 `listPlugins()` 的 `entryId`（`include:mcp-server-<name>`）；读返回值并再读列表核验。修复后真机：该行带 `disabled: true`，进程数 1。第三轮起停用的条目根本不经「启动再关」这条路（§8.2 第 4 条） |
 | medium | 状态文件无 mode（POSIX 0644），失败时无限期留着明文 token | 写入 `mode 0o600`、目录 `0o700`；条目回写成功即从文件移除正文，只有「既不在 `servers` 也没有行」时才留 |
 | medium | 两次写入之间崩溃：条目从生效配置消失，状态文件被遗弃，下次启动静默 | 启动时用 `entries` 对账（见 §8.2 第 5 条）；真机预置「被中断」的状态后启动，`ghost` 被写回、搬成行并关掉 |
 | medium | 被拒条目只在该次启动告警一次，之后用户看不到 | 每次启动一条告警，带名字、原因与处置办法 |
@@ -218,26 +233,73 @@ runtime/manifest.json: dshVersion 0.4.0-rc.2, suiteVersion 5c57f5f9, channel bet
 | P2 | 测试假内核与真内核的两处偏差（`override` 固定来自 profile；`edit` 永不拒绝删除）正好掩盖上面两条 P1；行 id 冲突进永久 `failed` | 假内核补 `homePatch` / `refuseRemove` / `insertDelayMs` 三种形态；冲突不记 `failed`；新增 7 条 | — |
 | P3 | `store.ts` 死代码、`ARCHITECTURE.md` 两处 `office_to_pdf`、冒烟脚本残留注释与措辞 | 已清 | — |
 
-### 8.4 门禁与真机 `[实测 2027-01-01]`
+**终审轮**（推送前，2026-01-02）：原 `reviewer` 复核自己的修复（第二轮）、新 `reviewer` 终审 CI 重构、`advisor` 从设计层复审两个提交。
+三路都没有放行，结论与处置如下。CI 终审 `reviewer` 第二轮 APPROVE；迁移器 `reviewer` 第三轮与 `advisor` 第二轮各留一条（空 `name` 的谓词；
+写入时刻不复核、恢复只凭行 id、撤旧索引吞错、`--pack-host` 误删），两路对同一条 P0 的结论互相印证。修完后迁移器 `reviewer` 第四轮
+APPROVE（P0 无、P1 无，并在真实内核上复跑了 `name: ""` 探针）；`advisor` 第三轮判定 P0 与撤旧索引闭合，另提两条可构造的 P1
+（下表「advisor 第三轮」两行），并接受「别的模块的同名行 → 原条目写回 `servers`」「对服务器行的 `editRow` 也复核 home」
+「`heldBack` 只在有值时出现」三个设计选择。第四轮 `advisor` 判 `--pack-host` 闭合，对「备份写不出来时留在队列」的取舍再提一条 P1
+（下表最后一行）——修法是取消单独的备份文件，只留状态文件的 `conflicts` 字段，让「状态可持久化、却把已知冲突留在自动恢复队列」的分支不复存在。
+第五轮 `advisor` **通过（P0 无、P1 无）**，独立读取了 conflict-3/4 的前后摘要、启动日志与状态文件；迁移器 `reviewer` 第六轮 APPROVE。两路对五项既有发布风险
+（镜像只排队、可能的双镜像 job、`resolve` 只核对资产名、各 cell 各 clone、`app` 不依赖 `layers`）的裁决均为不阻塞，真实 Actions 与远程镜像在发版阶段核验。
+
+| 来源 | 级别 | 发现 | 修复 | 真机复验 |
+|---|---|---|---|---|
+| reviewer 第二轮 | P0（未闭合） | home 预筛是正则：`name:` 写在 `id:` 前、flow 映射、锚点值、带引号的 key、`-` 独行都能绕过；绕过后共享 home patch 照样被清空 | 改用 `yaml` 库解析 + 编辑器自己的谓词（§8.2 第 1 条） | home patch 分别写成 name-first 与 flow 两种形态，各带三条 profile 条目与一份旧 `servers.json`：home patch、profile patch、`servers.json` 三个文件 sha256 全部不变 |
+| advisor | P0 | 旧 `servers.json` 的导入发生在 home 判断**之前**，同样会写共享层 | 判断提到两个迁移入口之前（`src/index.ts`） | 同上两轮：`servers.json` 未被改名、未导入 |
+| advisor | P0 | 用户明确停用的本地命令在迁移时被启动一次（沙箱外、用户权限）；「停用」是用户的持续授权状态，内核连接器页启动本机命令要用户确认 | 停用的条目走占位行 → 关掉 → `editRow`，全程不启动；关不掉就回滚（§8.2 第 4 条） | 计数夹具（每启动一次追加一行）：1 条启用 + 2 条停用，迁移当次与重启后的启动日志里**只有启用的那条**；两条停用的行带 `disabled: true` 与真实配置 |
+| advisor | P1 | 旧外壳先收到新 runtime 时，旧 MCP 页已随插件退场、新连接器页又没挂上 | 连接器行不在组合里时不搬（§8.2 第 2 条）；这个窗口内用户暂时没有 MCP 页，外壳发布跟进即闭合（已写进 release checklist） | 把构建产物里的 overlay 去掉连接器行后启动：0 行、服务器留在 `servers`、旧文件导入照常 |
+| advisor | P1 | 永久 `failed` 没有可见的恢复路径；告警文案建议「换名再添一份」会让旧的那台继续跑 | `failed` 记条目内容摘要，手改过的条目会再试一次；文案改为「修或删 profile 里的这一条，不要另添一份」；可见性属既有缺口（本节末） | 单测 |
+| CI 终审 reviewer | P1 | 合并步骤里 `DSH_VERSION` 取的是 workflow 级 env（dispatch 的可选输入，tag push 与默认 dispatch 下为空），后台冒烟会去 clone 不存在的 `dsh-v` 分支，三个 cell 必挂——本次重构引入 | 改取 `needs.resolve.outputs.dsh_version` | 复确认轮用桩命令重跑合并步骤 |
+| CI 终审 reviewer + advisor | P1 | `prebuild` 失败时 runtime 被跳过，外壳 job 的 `!cancelled()` 把它当成「复用」，去 release 下载旧 runtime 打进新安装包；一个 cell 失败时其余平台照常发布 | `app` 的条件改为：`resolve` 成功，且 `skip_runtime == 'true'` 或本次 runtime 全部成功 | 读 YAML 推导各路径 |
+| advisor | P1 | 同版本重切时旧的分层索引仍然有效，客户端的增量路径不与整包 manifest 交叉核对，可能装上旧套件 | cell 上传新整包前先删本平台的旧索引（客户端回退整包）；`layers` job 先传层、索引单独最后一次上传 | — |
+| CI 终审 reviewer（P2） | — | `layers` 的 `TAG` 与 cell 实际构建的版本来源分离；`--pack-host` 不清旧包 | `TAG` 改读带子里 manifest 的 `dshVersion`；`packHostOnly` 先清目录里的 `*.tgz` | — |
+| 迁移器 reviewer 第三轮 + advisor 第二轮 | P0（未闭合） | home 谓词把空 `name` 判成「别的模块」，而内核的 `matchesOverride` 是 `!patch.name \|\| …`：`name: ""` / `null` / `~` 的 home 覆盖被放行，共享文件照样被改写（reviewer 在真实内核上复现）。advisor 另指出：归属只在批次开始时判一次，删除、回滚、legacy 导入发生时不再复核 | 谓词改成与内核逐字一致的 `!item.name \|\| item.name === …`；每次 `edit` / `editRow` 的回调里复核（`refuseHomeTarget`，§8.2 第 1 条），legacy 导入经 `McpStore` 的 `beforeWrite` 钩子同样复核；抛 `HomeOverrideError` 即无写入，条目只在状态文件时日志点名 | 真机：home patch 写成 `name: ""` 并带一台共享服务器启动——home patch 与 profile patch 的 sha256 不变、0 行（该夹具里 `servers.json` 与状态文件前后都是 absent；旧文件保留的证据来自 name-first / flow 两轮）。单测新增 5 种空 `name` 形态，和「检查通过后、写入前 home 出现」三形态（下一条删除被拒、后续条目原地不动；停用行的配置写入被拒并回滚；回写也被拒只留状态文件） |
+| advisor 第二轮 | P1 | 中断恢复只凭行 id 认归属：用户在被中断后于连接器页改写了该行，下次启动会关掉它并用状态文件里的旧配置盖上去；原本启用的条目遇同名行则直接丢掉唯一的 pending 副本 | 对账按行正在运行的有效配置判定（§8.2 第 5 条）；别的模块的同名行视同「无行」，原条目写回 `servers` 并按 id 冲突报告。顺手修正 `stopBatch` 提示里「未尝试」的计数（前面有被拒条目时会少算） | 单测：用户改写的行零写入、开关不动、原条目留在状态文件；他人模块的同名行原样、原条目回到 `servers`、不记 `failed`。fake 对齐内核（insert 行的 `override` 为空、有效配置在 `options.config`） |
+| advisor 第二轮 | P1 | 撤旧索引 `2>/dev/null \|\| true` 吞掉所有错误：网络错误、5xx、限流与「首次发布没有索引」长得一样，随后新整包照常上传，重新打开它要关的那个窗口 | 读 release 列出本平台索引的 id（读三次，读不到即停）；有则删除并**读回核验**，三次仍列出就中止本 cell、不上传 | 桩 `gh` 六态（不存在 / 删除成功 / 删除 5xx / 假成功 / 首读 502 / 一直读不到）ALL OK：该继续的三态（不存在、删除成功、首读 502 后重试成功）走到上传；其余三态（删除 5xx、假成功、一直读不到）在上传前 exit 1、不走到上传 |
+| advisor 第二轮 | P1 | `--pack-host` 删掉调用者目录里**所有** `*.tgz`：CI 里是独立目录，本地对着 `runtime-dist` 跑会删掉 runtime 整包或 office payload——本轮新增的破坏性操作 | 只删 `deepseek-ai-dsh-desktop-host-<version>.tgz`；目录里有别的 `.tgz` 就点名拒绝（exit 2，一个字节不动） | `test/pack-host-scope.test.mjs` 3/3（真跑脚本；删除审计 41 → 42） |
+| advisor 第二轮 | P1 → 降级 | 旧外壳的短期窗口；被拒条目的可见性 | 已有处置（§8.2 第 2 条、changeset 披露），advisor 以中断恢复的配置保护修完为前提接受降级 | — |
+| advisor 第二轮（文档） | — | `release-checklist` 把「重跑失败的 layers」与「直接补镜像」并列；`release.yml` 头注释说 dispatch 总会构建 | 缺层先重跑 `layers` 补 GitHub 资产、镜像工作流只复制不生成；注释改为 dispatch 走同一个 `resolve`、不是强制重建 | 读 `resolve` 的分支 |
+| advisor 第三轮 | P1 | 识别出用户已改写后，原条目仍留在**自动恢复队列**：用户之后在连接器页删掉这台服务器，再启动会被当成「中断的迁移」写回 `servers` 并启动——用户删掉的本地命令复活（跨两次启动的调用链推导） | 原条目从 `entries` 挪进状态文件的 `conflicts`（只存不恢复；§8.2 第 5 条） | 真机两段：预置 pending 条目 + 用户改写的 `ghost` 行启动——行字节不动、`ghost-old` 0 次启动、`entries` 清空、`conflicts` 持有原条目；再删掉该行启动——四个文件全部不变、`servers: {}`、无 `ghost` 启动、`conflicts` 仍在（`scratch/rc2-gates/v3/conflict-3-rewritten.*`、`conflict-4-deleted.*`）。单测同一场景 + 「按住不搬的启动也把 `conflicts` 写回」 |
+| advisor 第三轮 | P1 | `--pack-host` 只按前缀+后缀认「自己的包」：`…-desktop-host-custom-1.0.0.tgz`（另一个包 `@deepseek-ai/dsh-desktop-host-custom`）和 `…-backup.tgz` 也会被删 | 只认 `<stem>-<semver>.tgz`：`semver.parse` 且要求 `raw` 与原文相等（无 `v`/`=` 前缀，`isPackageVersion`）；认定不了的一律进 foreign 分支 | `test/pack-host-scope.test.mjs` 4/4，新增同前缀不同包名 / 无版本 / `v` 前缀三例真跑拒绝 |
+| advisor 第四轮 | P1 | 上一条的取舍：单独的冲突备份文件写不出来、而状态文件仍可写时（文件名冲突、路径长度、单文件权限），旧副本留在 `entries`，复活场景仍在——「状态可持久化，却把已知冲突继续当自动恢复任务保存」 | 取消单独的备份文件（`conflictFileFor`/`keepConflictCopy` 删除），原条目只挪进状态文件的 `conflicts`：一条写入路径，状态写不进去即真正的存储故障（advisor 已接受无需重构） | 同上真机两段在新机制下重跑；单测 56/56（新增「旧版状态文件没有 `conflicts`」「按住不搬的启动也写回 `conflicts`」）。另按其两条非阻塞项：`isPackageVersion` 拒绝首尾空白；`plugins/README.md` 的 `plugin-mcp` 行改为「连接器页缺失只按住行迁移，legacy 导入照常」 |
+
+未修、属既有问题（记入遗留，advisor 第二轮逐项裁决为不阻塞本轮）：`mirror-runtime` 只负责排队，下游镜像可能失败或无凭据时 `SKIPPED` 而 release 全绿；
+runtime dispatch 可能同时触发 `publish-mirror.yml` 的两个镜像 job；`resolve` 的复用检查只核对资产名、不读索引内容（撤旧索引改为「删不掉就停」
+加「索引最后上传」后，重切路径上的风险已收口；更早的发布资产仍需逐平台确认）；可冒烟的 cell 各自 clone 一遍 harness（性能成本）。另有
+`app` job 不依赖 `layers`：shell tag 若意外走重建路径，四个 app 单元可能在 `layers` 失败前开始上传——先 dispatch、CI 绿后再打 tag
+的顺序避开它，且草稿在核验前不翻发布。这几项不在本轮两个提交的改动面内，发版前按 `release-checklist.md` 单独确认镜像结果。
+
+### 8.4 门禁与真机 `[实测 2027-01-02，终审修复后]`
 
 | 门 | 结果 |
 |---|---|
-| 20 个插件 build + `plugin-gates` + test | 20/20；`plugin-mcp` 41/41、`plugin-pdf` 118/118、`plugin-websearch` 232/232、`plugin-client-ui` 47/47 |
+| 20 个插件 build + `plugin-gates` + test | 20/20；`plugin-mcp` 56/56、`plugin-pdf` 118/118、`plugin-websearch` 232/232、`plugin-client-ui` 47/47 |
 | 根 `typecheck` / `build` / `check:graph` / `check:suites:gate` / `check:touchpoints:gate` / `check:primitives` / `check:remote-injects` / `check:slots` | 全部 exit 0（`check:slots` 30 处注册全有声明） |
 | `check:preflight --line-policy=exact` | 0 blocker / 12 note |
-| `npm test` | 805 项 / 804 过 / 0 失败 / 1 跳过；`test/kernel-preflight.test.mjs` 的服务取样从 `officeKit` 换成 `sessions`（前者随 `office_to_pdf` 退了） |
+| `npm test` | 809 项 / 808 过 / 0 失败 / 1 跳过（新增 `test/pack-host-scope.test.mjs` 4 项；删除审计 41 → 42）；`test/kernel-preflight.test.mjs` 的服务取样从 `officeKit` 换成 `sessions`（前者随 `office_to_pdf` 退了） |
 | 基线 | 删除审计 110 → 109、类型逃逸棘轮 `plugin-mcp` 1 → 0、primitives 基线去掉 `mcp-section.tsx` |
-| runtime（win32-x64，本机 Node 26.13.1） | `dsh-runtime-win32-x64-0.4.0-rc.2.tgz` 140.7 MB / 24968 文件，sha512 `01ceaf65…2f639`，suiteVersion `0e15ddf2` |
+| 「Attach runtime to release」步骤的索引撤除（桩 `gh`，`scratch/ci-perf/review3/index-delete-stub.mjs`） | 六态 ALL OK：索引不存在 / 删除成功 → 走到上传；删除 5xx / 假成功 / 一直读不到 → 上传前 exit 1；首读 502 → 重试后继续 |
+| runtime（win32-x64，本机 Node 26.13.1，按 cell 的新方式构建：预构建 host 包 + `DSH_APP_SUITE_PREBUILT=1`） | `dsh-runtime-win32-x64-0.4.0-rc.2.tgz` 140.8 MB / 24968 文件，sha512 `d3edcca0…db7c00`，suiteVersion `5d527151` |
 | `verify --tgz` | all checks passed（55 项；含新增的 `client: combo bundles include the kernel Connectors page`） |
 | `probe-routes` / `probe-workbench` / `probe-launch-folder` | PASS 32 / 53 / 22 |
-| dev 窗口（隔离 `DSH_HOME`，预置 3 条 `config.servers`，其中 1 条停用） | 三条全部迁成行、`servers: {}`、状态文件删除；停用的那条行上带内核写的 `disabled: true`；再次启动不重搬；CDP：设置栏无 MCP 行、`data-slot-error` 0；网络搜索页来源列表 `<ul>` 3 项 / 0 单选按钮；插件页出现「连接器」分区并列出迁移后的服务器 |
+| dev 窗口（隔离 `DSH_HOME`，预置 2 条启用 + 2 条停用，全部指向**记录启动次数的夹具**） | 四条全部迁成行、状态文件删除；两条停用的行带 `disabled: true` 与真实配置（`insert` 列表里仍是占位）；迁移当次与重启后的启动日志里只有启用的两条（停用的 0 次启动）；重启后四个文件字节不变 |
+| dev 窗口（home patch 分别写成 name-first、flow 与 `name: ""` 三种形态，各带一台 home 层自己的服务器；前两种另放一份旧 `servers.json`） | home patch 与 profile patch 的 sha256 全部不变，只有 home 层里用户自己启用的那台在跑；name-first / flow 两轮的 `servers.json` 也未被改名、未导入（`name: ""` 那轮没有放旧文件） |
+| dev 窗口（预置一条 pending 原条目 + 用户改写过的同名行 `ghost`，再删掉该行各启动一次；新机制下重跑） | 第一次：行字节不动（仍是用户的 `ghost-user`、未停用）、原条目 `ghost-old` 0 次启动、状态文件里 `entries` 清空而 `conflicts` 持有原条目；第二次：四个文件全部不变、`servers: {}`、没有任何 `ghost` 启动、`conflicts` 仍在 |
+| dev 窗口（把构建产物里的 overlay 去掉连接器行，模拟旧外壳） | 0 行、服务器留在 `servers`；旧文件导入照常落进 `servers` 并运行 |
+| CDP（第一版迁移器时读的三个界面，界面本身未再改） | 设置栏无 MCP 行、`data-slot-error` 0；网络搜索页来源列表 `<ul>` 3 项 / 0 单选按钮；插件页出现「连接器」分区并列出迁移后的服务器 |
+
+真机台架：`scratch/rc2-gates/v3/boot-check.sh <label> [direct]`（启动隔离 home 的 dev 窗口、等就绪、比对四个文件的前后 sha256、统计夹具启动日志），
+夹具 `scratch/rc2-gates/fixtures/counting-mcp-server.mjs`；各轮结果在 `scratch/rc2-gates/v3/`。
 
 ### 8.5 版本与遗留
 
-- 抬版本：`plugin-pdf 0.3.4`、`plugin-websearch 0.3.4`、`plugin-client-ui 0.7.2`、`plugin-mcp 0.3.5`；`plugin-hooks 0.3.2`、
+- 抬版本：`plugin-pdf 0.3.4`、`plugin-websearch 0.3.4`、`plugin-client-ui 0.7.2`、`plugin-mcp 0.3.6`（0.3.5 是终审前的那版）；`plugin-hooks 0.3.2`、
   `plugin-image 0.1.2` 只改了指向已退役代码的注释（`plugin-version-bump` 测试要求），行为不变、不进 changeset。
   changeset：`changesets/suite-upstream-convergence.md`。
 - **既有缺口**：套件插件的 logger 行不落盘（§8.3 末）。
+- **发版窗口**：runtime 频道可能先于外壳到达用户；在旧外壳 + 新 runtime 的窗口里用户暂时没有 MCP 页（旧页已随插件退场，
+  新连接器页由外壳 overlay 挂载），迁移按住不动直到连接器页在组合里。已写进 `release-checklist.md`：runtime 验证后立刻发外壳。
 - 硬化建议：插件测试里 111 处 `rmSync(…, { recursive: true, force: true })` 都没带 `maxRetries`，Windows 上偶发
   `ENOTEMPTY`（本轮 `plugin-ppt` 首跑红过一次）；建议在 `plugins/test-lib.mjs` 加一个带重试的共享清理后统一替换。
 - macOS / Linux 未真机验证；0644 与 0600 的权限行为只在 POSIX 生效，本机观察不到。

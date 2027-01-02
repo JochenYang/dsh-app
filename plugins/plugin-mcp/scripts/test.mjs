@@ -10,8 +10,12 @@
  */
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { runSuiteTests } from '../../test-lib.mjs'
+import { CREATE_REQUIRE_BANNER, runSuiteTests } from '../../test-lib.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
-runSuiteTests(here)
+// The host half pulls in `yaml` (CommonJS, via src/rows.ts). Bundled into an
+// ESM output its internal `require('process')` hits esbuild's shim and throws
+// at load time, so every test file gets the same createRequire handoff the
+// plugin's own build prepends to lib/index.js.
+runSuiteTests(here, { banner: CREATE_REQUIRE_BANNER })

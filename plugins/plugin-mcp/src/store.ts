@@ -27,9 +27,9 @@ export { McpValidationError, SERVER_NAME_PATTERN, validateEntry } from './wire.t
 /** The loader row whose `config.servers` holds the fleet. */
 export const MANAGER_ROW_ID = 'mcp-manager'
 
-/** One addressable loader row, as much of it as this plugin reads. */
+/** One addressable loader row, as much of it as this plugin reads; `config` is the composed configuration the row runs with. */
 export interface ConfigRow {
-  readonly options?: { readonly id?: unknown, readonly name?: unknown }
+  readonly options?: { readonly id?: unknown, readonly name?: unknown, readonly config?: unknown }
 }
 
 /**
@@ -53,6 +53,17 @@ export interface ConfigEditorLike {
   ): Promise<void>
   /** Append one loader row to the profile patch and start it. */
   insert(row: { id: string, name: string, config: Record<string, unknown> }): Promise<void>
+  /**
+   * Replace a row's config whether or not the row runs: a row that is switched
+   * off stores the config as given and its plugin validates it when the row
+   * next starts.
+   */
+  editRow(
+    entry: ConfigRow,
+    change: (current: Record<string, unknown>, inherited: Record<string, unknown>) => Record<string, unknown>,
+  ): Promise<void>
+  /** Remove a row the profile patch's own `insert` item lists, with that patch's overrides of it. */
+  remove(entry: ConfigRow): Promise<void>
 }
 
 /** One configured server as the manager's schema accepts it. */
@@ -126,6 +137,13 @@ export class McpStore {
   constructor(
     /** Resolved per call: the editor may be mounted after activation. */
     private readonly editorOf: () => ConfigEditorLike | undefined,
+    /**
+     * Runs inside every write's callback, after the editor has chosen the
+     * file it is about to write; a throw there leaves that file untouched.
+     * The caller uses it to refuse a write whose target is the home patch —
+     * the file every profile shares (see `refuseHomeTarget` in `rows.ts`).
+     */
+    private readonly beforeWrite: () => void = () => {},
   ) {}
 
   /** The row this store addresses, or undefined when the composition has none. */
@@ -160,7 +178,7 @@ export class McpStore {
    * `undefined` leaves the document untouched.
    *
    * @param change - derives the next `servers` map, or undefined for no write.
-   * @throws McpValidationError when the row or its configuration is unreadable.
+   * @throws McpValidationError when the row or its configuration is unreadable, and the beforeWrite hook's error when it refuses the write's target.
    */
   private async mutate(change: (servers: RawServers, previous: (key: string) => RawServer | undefined) => RawServers | undefined): Promise<void> {
     const editor = this.editorOf()
@@ -174,6 +192,7 @@ export class McpStore {
       throw new McpValidationError('store.unreadable', { row: MANAGER_ROW_ID })
     }
     await editor.edit(row, (current, inherited) => {
+      this.beforeWrite()
       const servers = serversOf({ inherited, override: current })
       const next = change(servers, (key) => (isRecord(servers[key]) ? servers[key] as RawServer : undefined))
       return next === undefined ? current : { ...current, servers: next }

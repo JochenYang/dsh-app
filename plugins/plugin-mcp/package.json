@@ -1,7 +1,7 @@
 {
   "name": "@dsh-app/plugin-mcp",
-  "description": "DSH APP MCP migration (host only): the suite's MCP settings page is retired in favour of the kernel's Connectors tab; this plugin runs the two one-time moves that bring a user's servers to where that tab sees them — the retired servers.json into the mcp-manager row's config.servers, and every profile-written config.servers entry onto a loader row of its own.",
-  "version": "0.3.5",
+  "description": "DSH APP MCP migration (host only): the suite's MCP settings page is retired in favour of the kernel's Connectors tab; this plugin runs the two one-time moves that bring a user's servers to where that tab sees them — the retired servers.json into the mcp-manager row's config.servers, and every profile-written config.servers entry onto a loader row of its own — and starts no server the user had switched off.",
+  "version": "0.3.6",
   "icon": "./icon.svg",
   "type": "module",
   "main": "lib/index.js",
@@ -34,6 +34,9 @@
     "@deepseek-ai/cordis": "~4.3.0",
     "@deepseek-ai/dsh-home-paths": "^0.4.0-rc.2",
     "@deepseek-ai/schemastery": "^3.20.1"
+  },
+  "dependencies": {
+    "yaml": "^2.8.1"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.3.0",

@@ -43,6 +43,12 @@ function fakeEditor(
     insert: async () => {
       throw new Error('not used by the batch import')
     },
+    editRow: async () => {
+      throw new Error('not used by the batch import')
+    },
+    remove: async () => {
+      throw new Error('not used by the batch import')
+    },
   }
   return {
     editor,
@@ -88,5 +94,23 @@ describe('batch import', () => {
       () => store.importAll([{ id: 'fresh', serverName: 'fresh', transport: 'stdio', enabled: true, command: 'fresh' }]),
       (error: unknown) => error instanceof McpValidationError && error.code === 'store.unavailable',
     )
+  })
+
+  it('runs the beforeWrite hook inside the editor\'s callback: a throw leaves the document untouched', async () => {
+    // The legacy import writes the same row the row migration does, and the
+    // editor may have chosen the home patch — the file every profile shares —
+    // as its target since the caller's check. The hook is where that is caught.
+    const fake = fakeEditor({ kept: { transport: 'stdio', command: 'kept' } })
+    let hookRuns = 0
+    const store = new McpStore(() => fake.editor, () => {
+      hookRuns += 1
+      throw new Error('the home patch came to configure the mcp-manager row (/home/cordis.patch.yml)')
+    })
+    await assert.rejects(
+      () => store.importAll([{ id: 'fresh', serverName: 'fresh', transport: 'stdio', enabled: true, command: 'fresh' }]),
+      /home patch came to configure the mcp-manager row/u,
+    )
+    assert.equal(hookRuns, 1, 'the write got as far as the callback, and no further')
+    assert.deepEqual(fake.document, { servers: { kept: { transport: 'stdio', command: 'kept' } } }, 'nothing was merged')
   })
 })
