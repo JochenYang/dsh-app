@@ -8,6 +8,18 @@ DSH APP 的版本变更记录。每个版本只记录相对**上一发布版**�
 
 双语条目对齐维护：`### 中文` / `### English` 子节条目一一对应、顺序一致，新条目加在列表顶部。
 
+## [v0.21.8] - 2027-01-02
+
+### 中文
+- 套件与上游收敛：MCP 服务器改由内核自带的「插件 → 连接器」页管理（该页随本版默认开启；本套件早先配置的服务器会在启动时一次性迁过去，「MCP 服务器」设置节退役；**之前停用的服务器在迁移全程不会被启动**；共享 home 配置里的服务器、以及桌面壳尚未更新到带连接器页的版本时，都不迁、保持原样运行）；Office 文档转 PDF 改用内核的 `document_convert`（`office_to_pdf` 工具退役）；网络搜索的来源在内核的「网页搜索与获取设置」页切换，本套件的页面只显示当前来源；「供应商管理」不再手动增删模型行（在官方「模型」页进行）。
+- 内核跟随 0.4.0-rc.2：macOS/Linux 上 `write` 与 `apply_patch` 新建的文本文件改为 0644 权限（受 umask 限制）；回合末尾的分支操作只在回合被中断时禁用；对话正文与右栏不再继承窗口控件的左侧留白，右栏分栏的收起动画修正。
+- 发版流程：内核 runtime 的平台无关工作（套件插件构建与门禁、desktop host 打包）改为每次发布只做一次，各平台 cell 直接取用；分层拆分挪到 Linux runner；runtime 产物内容不变。同版本重切时先撤下旧的分层索引再替换整包，撤不下来就停止该平台的上传；外壳安装包只在 runtime 已证明可复用或本次构建全部成功时发布；本地运行 `--pack-host` 只清理它自己产出的 host 包，目录里有其它 tarball 时拒绝而不删除。
+
+### English
+- Suite convergence with upstream: MCP servers are managed on the kernel's own Plugins → Connectors page (on by default from this release; servers once configured on the suite's own page are moved there once, at startup, and the MCP settings section is retired — a server that was switched off is never started during the move, and servers configured in the shared home patch, or on a desktop shell that does not carry the Connectors page yet, are left exactly where they run today); converting an Office document to PDF now uses the kernel's `document_convert` (the `office_to_pdf` tool is retired); the web search source is switched on the kernel's Web search and fetch settings page and the suite's page only reports it; the Providers section no longer adds or removes model rows by hand (the official Models page does).
+- Kernel follows 0.4.0-rc.2: text files `write` and `apply_patch` create on macOS/Linux now request 0644 (subject to the umask); the per-turn branch action is disabled only for interrupted turns; the transcript body and the right sidebar no longer inherit the window-control inset, and the split right-sidebar slide is fixed.
+- Release pipeline: the runtime's platform-independent work (building and gating the suite plugins, packing the desktop host) now runs once per release and every platform cell takes the result; the layer split moves to Linux runners. The runtime artifact's contents are unchanged. A re-cut takes the old layer index down before it replaces the tarball and stops that platform's upload when the index cannot be proven gone; installers publish only when the runtime was proven reusable or this run's build fully succeeded; `--pack-host`, run by hand, cleans only the host tarballs it wrote and refuses a directory holding any other tarball instead of deleting it.
+
 ## [v0.21.7] - 2026-12-27
 
 ### 中文
