@@ -116,6 +116,7 @@ import { cp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/pro
 import { createReadStream } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import semver from 'semver'
 import { c as createTar, t as listTar, x as extractTar } from 'tar'
 import { collectTreeEntries } from './lib/tree-entry.mjs'
 import { newestRuntimeTarball, staleCellArtifacts } from './lib/runtime-artifacts.mjs'
@@ -657,6 +658,32 @@ const KERNEL_PACKAGE = /^@deepseek-ai\/dsh(?:-|$)/u
  * true`), so it travels as a locally packed tarball (see packDesktopHost).
  */
 const DESKTOP_HOST_PACKAGE = '@deepseek-ai/dsh-desktop-host'
+
+/**
+ * What every tarball of that package is named before its version: npm flattens
+ * `@scope/name` to `scope-name`, so `@deepseek-ai/dsh-desktop-host` packs as
+ * `deepseek-ai-dsh-desktop-host-<version>.tgz`. `--pack-host` deletes files of
+ * exactly that shape and no other.
+ * @returns the tarball name's stem, without the trailing `-`.
+ */
+function hostTarballStem() {
+  return DESKTOP_HOST_PACKAGE.replace(/^@/u, '').replace(/\//gu, '-')
+}
+
+/**
+ * Whether a tarball name's remainder is a package VERSION and nothing else:
+ * what `npm pack` writes there is `package.json`'s `version`, which npm itself
+ * holds to semver. Parsed with semver and required to be the string as given
+ * — no `v` prefix, no leading `=`, no padding — so `custom-1.0.0` and
+ * `backup`, both of which share the host package's name prefix, are not taken
+ * for versions.
+ * @param version - the text between the package stem and `.tgz`.
+ * @returns true when it is exactly a semver version.
+ */
+function isPackageVersion(version) {
+  const parsed = semver.parse(version)
+  return parsed !== null && parsed.raw === version && version === version.trim() && !/^[=v]/u.test(version)
+}
 
 /** The host app inside a harness checkout: the directory that becomes the package. */
 const DESKTOP_HOST_APP_DIR = 'apps/desktop-host'
@@ -1247,6 +1274,29 @@ async function finalizeHostTarball(tarball, versions, origin) {
  */
 async function packHostOnly(destDir) {
   await mkdir(destDir, { recursive: true })
+  // One tarball per pack: a consumer lists `<dir>/*.tgz`, and a leftover from
+  // an earlier pack of another version would turn that list into two names.
+  // Only THIS command's tarballs go — `<stem>-<version>.tgz` with a version
+  // semver accepts, exactly as npm names the pack. The prefix alone is not
+  // enough: `…-desktop-host-custom-1.0.0.tgz` is ANOTHER package's tarball
+  // (`@deepseek-ai/dsh-desktop-host-custom`) and `…-backup.tgz` a copy someone
+  // made, and both share it. The directory is the caller's, so anything that
+  // is not provably this command's is refused — before anything is built, and
+  // before anything is deleted.
+  const own = `${hostTarballStem()}-`
+  const stale = []
+  const foreign = []
+  for (const name of await readdir(destDir)) {
+    if (!name.endsWith('.tgz')) continue
+    if (name.startsWith(own) && isPackageVersion(name.slice(own.length, -'.tgz'.length))) stale.push(name)
+    else foreign.push(name)
+  }
+  if (foreign.length > 0) {
+    console.error(`--pack-host: ${destDir} holds tarball(s) this command did not write and will not delete: ${foreign.join(', ')}\n`
+      + 'a cell lists <dir>/*.tgz, so the directory must hold only this pack\'s tarball — empty it, or pass another directory')
+    process.exit(2)
+  }
+  for (const name of stale) await rm(path.join(destDir, name), { force: true })
   // Checked first, as in main(): a build host without a new enough pnpm must
   // fail here, not after the clone.
   console.log(`[build-runtime] packing the desktop host with pnpm ${assertPnpm().version}`)

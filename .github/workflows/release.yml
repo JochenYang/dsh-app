@@ -70,8 +70,12 @@ jobs:
   # be skipped: rebuilding 6 platforms of an already-published
   # runtime-<dshVersion> is pure waste when only the shell changed, so a tag
   # push reuses the existing assets and the app job downloads them from the
-  # release instead of the workflow artifact. workflow_dispatch always builds
-  # (it exists to publish new/changed runtimes).
+  # release instead of the workflow artifact. A workflow_dispatch goes through
+  # the SAME check and is not a forced rebuild: it builds when the published
+  # set is missing, stale or of another suite identity (`resolve` reads the
+  # assets; it does not look at the event). A dispatch after a plugin version
+  # bump therefore builds; one of an unchanged tree reuses — read the run's
+  # `skip_runtime` before assuming either.
   resolve:
     runs-on: ubuntu-latest
     outputs:
@@ -492,7 +496,12 @@ jobs:
           # build-runtime.mjs reads as "no Python set" — the payload those cells
           # must ship, because the host cannot install one on Linux.
           DSH_APP_PRIMARY_RUNTIME: ${{ steps.primary-runtime.outputs.dir }}
-          DSH_VERSION: ${{ env.DSH_VERSION }}
+          # The version `resolve` pinned — NOT the workflow-level env, which is
+          # the optional dispatch input and EMPTY on a tag push or a plain
+          # dispatch. The smoke derives the harness tag from it
+          # (`dsh-v$DSH_VERSION`); with the empty value it cloned a branch named
+          # `dsh-v` and failed three cells (found in review before the first run).
+          DSH_VERSION: ${{ needs.resolve.outputs.dsh_version }}
           DSH_APP_SUITE_PREBUILT: '1'
           DSH_APP_HOST_PACKAGE: ${{ steps.host.outputs.host }}
         run: |
@@ -568,6 +577,55 @@ jobs:
           # losing create is harmless (upload --clobber below is idempotent),
           # so swallow create failures and only let the upload fail loudly.
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --prerelease || true
+          # A RE-CUT of the same version replaces the tgz under its own name
+          # while the previous run's layer index and layers are still on the
+          # release. The incremental path trusts a valid index without
+          # cross-reading the tgz's manifest (`src/kernel/manager.ts`), so for
+          # as long as the old index stood a client could install the OLD suite
+          # from the OLD layers beside the NEW tarball. Take this platform's
+          # index down first: without an index the client falls back to the
+          # single tgz it just verified, and the `layers` job publishes the new
+          # index last. Three outcomes, and only two may go on: the index is
+          # ABSENT (a first release), it is GONE after the delete, or it still
+          # exists — a network error, a 5xx or a rate limit all look like the
+          # third one here, and swallowing it re-opened exactly the window this
+          # is for, with the new tarball published under the stale index. So
+          # the delete is retried, its result is read back from the release
+          # instead of trusted, and an index still listed stops this cell
+          # before the tarball goes up.
+          INDEX="layers-${PLATFORM}-${ARCH}.json"
+          # The asset's id, or nothing when the release holds none; non-zero
+          # when the release cannot be read at all (three tries — the API
+          # answers 5xx often enough to matter, and a read that is not proven
+          # is not a proof of absence).
+          index_id() {
+            local attempt listed
+            for attempt in 1 2 3; do
+              listed="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" \
+                --jq "[.assets[] | select(.name == \"${INDEX}\") | .id] | first // empty")" \
+                && { printf '%s' "$listed"; return 0; }
+              sleep $((attempt * 5))
+            done
+            return 1
+          }
+          if ! id="$(index_id)"; then
+            echo "::error::cannot read release ${TAG} to look for ${INDEX}; not replacing the tarball under an index that may exist" >&2
+            exit 1
+          fi
+          if [ -n "$id" ]; then
+            gone=""
+            for attempt in 1 2 3; do
+              gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${id}" >/dev/null 2>&1 || true
+              left="$(index_id)" || left="unreadable"
+              if [ -z "$left" ]; then gone=1; break; fi
+              echo "deleting ${INDEX} (id ${id}) did not take (attempt ${attempt}/3); still listed as ${left}" >&2
+              sleep $((attempt * 10))
+            done
+            if [ -z "$gone" ]; then
+              echo "::error::the old ${INDEX} on ${TAG} still exists after three attempts; not publishing the new tarball under it" >&2
+              exit 1
+            fi
+          fi
           # `gh release upload` has no retry of its own, and the API answers 5xx
           # often enough to matter: measured on v0.16.2, one cell died fourteen
           # minutes in on `HTTP 500` while replacing an asset, and a layer set no
@@ -693,7 +751,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      TAG: runtime-${{ needs.resolve.outputs.dsh_version }}
       PLATFORM: ${{ matrix.platform }}
       ARCH: ${{ matrix.arch }}
     steps:
@@ -717,12 +774,23 @@ jobs:
           name: runtime-${{ matrix.platform }}-${{ matrix.arch }}
           path: runtime-dist
 
+      # The release the CELL attached this tarball to, read from the tarball's
+      # own manifest — the same version `steps.runtime.outputs.dsh_version`
+      # gave the cell. `needs.resolve.outputs.dsh_version` is the same value in
+      # every ordinary run, but the manifest is the one source both sides share.
+      - name: Read the runtime's version
+        id: manifest
+        shell: bash
+        run: echo "tag=runtime-$(node -e "console.log(require('./runtime-dist/manifest.json').dshVersion)")" >> "$GITHUB_OUTPUT"
+
       - name: Split runtime into layers
         shell: bash
         run: node scripts/split-runtime-layers.mjs runtime-dist/dsh-runtime-*.tgz --out runtime-dist/layers
 
       - name: Attach layers to release
         shell: bash
+        env:
+          TAG: ${{ steps.manifest.outputs.tag }}
         run: |
           # Same retry as the runtime upload: this is the upload that failed on
           # v0.16.2, and its failure is the quiet kind — the index can land while
@@ -742,7 +810,11 @@ jobs:
           # the last writer's platform in every cell's index. Keep the name in
           # sync with layerIndexAssetName() in src/kernel/layers.ts.
           cp runtime-dist/layers/layers.json "runtime-dist/layers/layers-${PLATFORM}-${ARCH}.json"
-          upload "$TAG" runtime-dist/layers/*.tgz "runtime-dist/layers/layers-${PLATFORM}-${ARCH}.json"
+          # The layers first, the index LAST and on its own: an index is the
+          # only thing that makes a layer set visible to the incremental path,
+          # so a set is never named before every layer of it is on the release.
+          upload "$TAG" runtime-dist/layers/*.tgz
+          upload "$TAG" "runtime-dist/layers/layers-${PLATFORM}-${ARCH}.json"
 
       # A rebuilt runtime produces new layer names (they carry content digests),
       # and `--clobber` cannot remove the ones its predecessor left: layer names
@@ -754,6 +826,8 @@ jobs:
       # the six never race on a name.
       - name: Prune superseded layer assets and check the index
         shell: bash
+        env:
+          TAG: ${{ steps.manifest.outputs.tag }}
         run: |
           INDEX="runtime-dist/layers/layers-${PLATFORM}-${ARCH}.json"
           node -e '
@@ -970,7 +1044,16 @@ jobs:
     # skipped) still run; without it GitHub skips every `needs: runtime`
     # job when the runtime job is skipped, and the "download from release"
     # branch below never executes — a shell-only release would ship empty.
-    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
+    #
+    # Skipped is not the same as reuse, though: the runtime job is ALSO
+    # skipped when `prebuild` fails, and with the bare condition above the app
+    # cells then took the download-from-release branch and bundled whatever
+    # older runtime the published release held into the new installers. And a
+    # single failed runtime cell used to leave the other platforms publishing
+    # installers against a release with no runtime for that platform. So the
+    # cells run only when this run built every runtime (success) or `resolve`
+    # itself proved the published set reusable (skip_runtime=true).
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.resolve.result == 'success' && (needs.resolve.outputs.skip_runtime == 'true' || needs.runtime.result == 'success') }}
     name: app (${{ matrix.os }}/${{ matrix.arch }})
     needs: [resolve, runtime]
     strategy:

@@ -239,7 +239,12 @@ pass `-c.directories.output=<C: path>`.
 ### 1.1 How the release workflow builds a runtime
 
 `release.yml` runs four stages for a runtime (`workflow_dispatch`, or a tag push
-whose `resolve` found the published set missing or stale):
+whose `resolve` found the published set missing or stale). A dispatch is NOT a
+forced rebuild: it goes through the same `resolve` and reuses a complete,
+current set of the same suite identity — read the run's `skip_runtime` before
+assuming either. `--pack-host` writes into a directory the prebuild job owns;
+run by hand, it deletes only tarballs named after the host package and refuses
+a directory that holds any other `*.tgz` (exit 2, nothing deleted).
 
 | stage | runner | what it does |
 |---|---|---|
@@ -261,6 +266,36 @@ type gate and the build on that path and still runs its import gate, its output
 gate and the packed host's version assertion. Locally nothing changes — a plain
 `node scripts/build-runtime.mjs <platform> <arch>` still builds and checks
 everything itself.
+
+Three rules of this shape that reviews before the first run paid for:
+
+- **The version every step uses is `needs.resolve.outputs.dsh_version`.** The
+  workflow-level `DSH_VERSION` is the optional dispatch input and is EMPTY on a
+  tag push or a plain dispatch; a step that derives the harness tag from it
+  clones a branch named `dsh-v`.
+- **A skipped runtime job is not a reused one.** `runtime` is also skipped when
+  `prebuild` fails, so the `app` job runs only when `resolve` succeeded AND
+  (`skip_runtime == 'true'`, the reuse it proved, or this run's `runtime`
+  succeeded) — never on a skipped or failed build, which used to bundle whatever
+  older runtime the release held.
+- **A re-cut takes the old layer index down before it replaces the tgz, and the
+  new index goes up last, on its own.** The client's incremental path trusts a
+  valid index without cross-reading the tgz's manifest; while an old index
+  stood beside a new tarball it could install the OLD suite from the OLD layers.
+  The takedown has three answers and only two may go on — the index is absent
+  (a first release), or gone after the delete (read back from the release, not
+  taken from the delete's exit code), or still listed, in which case the cell
+  stops before the upload. Swallowing every delete error, as the first version
+  did, let a 5xx or a rate limit publish the new tarball under the stale index.
+
+If a `layers` job fails after its cell attached the tgz, the release carries
+that platform's tgz without its layers and nothing is mirrored. Re-run the
+failed job: it is what puts the layers and the index on the release, and the
+`mirror-runtime` job follows once it is green. The mirror workflow only copies
+what the release already holds — it cannot make a missing layer — so
+`gh workflow run publish-mirror.yml -f tag=runtime-<dshVersion>` is the
+backfill for a COMPLETE set whose mirror did not run, never for a missing one.
+A later run's `resolve` does not reuse the set until the index is back.
 
 ## 2. Building the office payload
 

@@ -21,8 +21,24 @@ gate:
       two Linux-only memory tests were red in CI while the first dispatch ran in
       parallel). `gh run watch <ci-run-id> --exit-status` first, then dispatch.
       The dispatch runs `resolve` → `prebuild` → six `runtime` cells → six
-      `layers` jobs → `mirror-runtime` (`build-and-release.md` §1.1); a cancelled
-      or failed `layers` job keeps the mirror from running.
+      `layers` jobs → `mirror-runtime` (`build-and-release.md` §1.1), and it is
+      not a forced rebuild: `resolve` reuses a complete, current set of the same
+      suite identity, so read the run's `skip_runtime` — `true` means nothing was
+      built. A cancelled or failed `layers` job keeps the mirror from running:
+      re-run that job FIRST — it is what puts the layers and the index on the
+      release, and the mirror workflow copies only what the release holds, so
+      `gh workflow run publish-mirror.yml -f tag=runtime-<dshVersion>` backfills
+      a complete set whose mirror did not run, never a missing layer.
+      `mirror-runtime` only QUEUES the mirror: confirm the downstream run's result
+      itself (`Summary: OK`), not this workflow's green.
+- [ ] **A runtime that retires a suite page ships with the shell that mounts its
+      replacement, close together.** The runtime channel can reach an install
+      before the shell does; between the two, a user has the new plugins under the
+      old shell's overlay. 0.4.0-rc.2 is the precedent: the MCP settings page
+      left with the runtime, the Connectors page that replaces it is mounted by
+      the shell's overlay, and `plugin-mcp` holds its row migration back until
+      that page is in the composition (servers keep running from where they are).
+      Dispatch the runtime, then cut the shell release right after it verifies.
 - [ ] **Does a user on the previous version actually RECEIVE this change?** Walk
       the delivery path, do not assume it:
   - a change in `src/` (the shell) → a new `vX.Y.Z` tag. Nothing else delivers it.
